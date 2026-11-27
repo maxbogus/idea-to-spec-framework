@@ -27,6 +27,8 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import itsf_taskhub
+
 #: Версия пакета. Совпадение с `pyproject.toml` проверяет tests/test_export.py.
 __version__ = "0.3.1"
 
@@ -283,6 +285,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     connector = commands.add_parser("connect", help="проверить подключение по пути")
     connector.add_argument("--framework", type=Path, required=True, help="каталог фреймворка")
+
+    taskhub = commands.add_parser(
+        "export-taskhub", help="экспортировать прогон в бэклог TaskHub (docs/backlog)"
+    )
+    taskhub.add_argument("--run", type=Path, required=True, help="каталог прогона")
+    taskhub.add_argument("--dest", type=Path, default=None, help="каталог назначения")
+    taskhub.add_argument(
+        "--plan", type=Path, default=None, help="plan.json (по умолчанию <run>/plan.json)"
+    )
+    taskhub.add_argument("--run-id", default=None, help="id прогона (по умолчанию имя каталога)")
+    taskhub.add_argument("--dry-run", action="store_true", help="ничего не писать")
     return parser
 
 
@@ -306,6 +319,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(f"entry point: {framework / 'prompts' / 'start.md'}")
         print(f"next: make -C {framework} scaffold RUN=demo-001")
+        return 0
+
+    if args.command == "export-taskhub":
+        try:
+            taskhub_report = itsf_taskhub.export_taskhub(
+                Path(args.run),
+                dest=Path(args.dest) if args.dest else None,
+                plan=Path(args.plan) if args.plan else None,
+                run_id=args.run_id,
+                dry_run=bool(args.dry_run),
+            )
+        except itsf_taskhub.ExportError as error:
+            print(f"export-taskhub: FAILED — {error}", file=sys.stderr)
+            return 2
+        print(json.dumps(taskhub_report.to_dict(), ensure_ascii=False, indent=2))
         return 0
 
     dest: Path = Path(args.dest).resolve()

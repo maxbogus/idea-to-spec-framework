@@ -99,6 +99,27 @@ uv run idea-to-spec-framework verify --dest framework   # сверить с ма
 Контент попадает в пакет при сборке (`force-include` в `pyproject.toml`),
 поэтому в репозитории вторых копий нет.
 
+## Экспорт в TaskHub
+
+Прогон раскладывается в контракт TaskHub (`docs/backlog`): один markdown-файл
+на узел, YAML frontmatter с `id/title/type/parent/...`. Требования
+(`BR/FR/NFR/UC`) становятся узлами `type: requirement`, задачи плана —
+`type: task`, WBS — `type: epic`.
+
+```bash
+# требования всегда; T-* и WBS — если в каталоге прогона есть plan.json
+uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
+  --dest ../my-project/docs/backlog/itsf-auto-001 --run-id auto-001
+
+make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
+```
+
+Контракт приёмной стороны — `taskhub.services.backlog_importer`: импорт
+идемпотентен, `depends_on` строит `blocked_by`, `relates_to` — `relates`,
+`parent` — иерархию. Экспорт детерминирован, поэтому повторный прогон не
+создаёт дублей. `plan.json` — ответ роли Project Manager (схема
+`prompts/schemas.yaml`), сохранённый в каталог прогона.
+
 ## Команды
 
 ```bash
@@ -124,6 +145,7 @@ make eval                  # реальный прогон на qwen3:8b
 make eval JSON_MODE=1      # A/B: Ollama format: "json" (по умолчанию выключено)
 make eval-target FILTER="mode=chat"
 make eval-compare MODELS="qwen3:8b qwen2.5:7b"
+make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
 make lint-py               # ruff + mypy
 ```
 

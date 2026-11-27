@@ -1,0 +1,563 @@
+"""Экспорт прогона в бэклог TaskHub.
+
+Зачем. Пайплайн заканчивается спецификацией, а работа живёт в TaskHub.
+Экспортёр переводит артефакты прогона в контракт TaskHub (`docs/backlog`):
+один markdown-файл на узел, YAML frontmatter с `id/title/type/parent/...`.
+
+Инварианты:
+
+- требования (`BR/FR/NFR/UC`) — узлы `type: requirement`, не работа;
+- `T-*` из `plan.json` — `type: task`, WBS — `type: epic`;
+- id префиксуются прогоном: `itsf:<run-id>:<ID>`, иначе `T-1` двух прогонов
+  склеятся при импорте;
+- вывод детерминирован (узлы сортируются, в файлах нет абсолютных путей);
+- только stdlib: пакет фреймворка не тянет зависимостей.
+
+Формат файла::
+
+    ---
+    id: itsf:auto-001:FR-1
+    title: "FR-1: ..."
+    type: requirement
+    parent: itsf:auto-001:BR-1
+    ...
+    ---
+
+    ## Проблема
+    ...
+
+Контракт приёмной стороны — `taskhub.services.backlog_importer`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+#: Артефакт прогона, из которого берётся семейство требований.
+REQUIREMENT_FILES: dict[str, str] = {
+    "BR": "business-requirements.md",
+    "FR": "functional-requirements.md",
+    "NFR": "nonfunctional-requirements.md",
+    "UC": "use-cases.md",
+}
+
+ID_RE = re.compile(r"\b(BR|FR|NFR|UC|AC)-\d+\b")
+
+#: Статусы покрытия из `traceability-matrix.md`.
+VALID_REQUIREMENT_STATUSES = frozenset({"draft", "implemented", "verified", "superseded"})
+
+#: `WorkItem.title` — varchar(512); ID и первые слова помещаются с запасом.
+MAX_TITLE = 120
+#: Полный текст требования держим в meta, но не без предела.
+MAX_TEXT = 2000
+
+
+class ExportError(RuntimeError):
+    """Экспорт невозможен: нет каталога прогона или битый план."""
+
+
+@dataclass
+class Node:
+    """Один узел бэклога: требование, WBS-контейнер или задача."""
+
+    external_id: str
+    title: str
+    type: str
+    body: str = ""
+    parent: str | None = None
+    depends_on: list[str] = field(default_factory=list)
+    relates_to: list[str] = field(default_factory=list)
+    status: str = "backlog"
+    priority: str | None = None
+    estimate_hours: float | None = None
+    acceptance_criteria: list[str] = field(default_factory=list)
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ExportReport:
+    """Итог экспорта: что записано и что осталось за кадром."""
+
+    run_id: str
+    dest: Path
+    requirements: int = 0
+    tasks: int = 0
+    containers: int = 0
+    files: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-представление отчёта для CLI."""
+        return {
+            "run_id": self.run_id,
+            "dest": str(self.dest),
+            "requirements": self.requirements,
+            "tasks": self.tasks,
+            "containers": self.containers,
+            "files": self.files,
+            "warnings": self.warnings,
+        }
+
+
+def _scalar(value: Any) -> str:
+    """Render a YAML scalar; strings are always quoted (ids contain `:`)."""
+
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    text = str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+    return f'"{text}"'
+
+
+def _inline_list(values: list[Any]) -> str:
+    return "[" + ", ".join(_scalar(value) for value in values) + "]"
+
+
+def _yaml_lines(data: dict[str, Any], indent: int = 0) -> list[str]:
+    """Render a small mapping as YAML lines (nested dicts, inline lists)."""
+
+    prefix = "  " * indent
+    lines: list[str] = []
+    for key, value in data.items():
+        if isinstance(value, dict):
+            lines.append(f"{prefix}{key}:")
+            lines.extend(_yaml_lines(value, indent + 1))
+        elif isinstance(value, list):
+            lines.append(f"{prefix}{key}: {_inline_list(value)}")
+        elif isinstance(value, bool):
+            lines.append(f"{prefix}{key}: {'true' if value else 'false'}")
+        elif value is None:
+            lines.append(f"{prefix}{key}: null")
+        else:
+            lines.append(f"{prefix}{key}: {_scalar(value)}")
+    return lines
+
+
+def _norm(text: str) -> str:
+    # `ё` (U+0451) стоит вне диапазона `а-я` (U+0430–U+044F), поэтому её
+    # перечисляем явно: иначе «Критерий приёмки» становится «критерийпримки».
+    return re.sub(r"[^0-9a-zа-яё]+", "", text.lower())
+
+
+def _tables(text: str) -> list[tuple[list[str], list[list[str]]]]:
+    """Extract markdown tables as ``(header, rows)`` pairs."""
+
+    lines = text.splitlines()
+    tables: list[tuple[list[str], list[list[str]]]] = []
+    index = 0
+    while index < len(lines):
+        if not lines[index].strip().startswith("|"):
+            index += 1
+            continue
+        block: list[str] = []
+        while index < len(lines) and lines[index].strip().startswith("|"):
+            block.append(lines[index].strip())
+            index += 1
+        rows = [[cell.strip() for cell in row.strip("|").split("|")] for row in block]
+        rows = [row for row in rows if not all(set(cell) <= {"-", ":", " "} for cell in row)]
+        if len(rows) >= 2:
+            tables.append((rows[0], rows[1:]))
+    return tables
+
+
+def _column(header: list[str], names: tuple[str, ...]) -> int | None:
+    normalized = [_norm(cell) for cell in header]
+    for name in names:
+        if name in normalized:
+            return normalized.index(name)
+    for position, cell in enumerate(normalized):
+        if any(name in cell for name in names):
+            return position
+    return None
+
+
+def _cell(row: list[str], position: int | None) -> str:
+    if position is None or position >= len(row):
+        return ""
+    return row[position].strip()
+
+
+def _ids(cell: str, family: str) -> list[str]:
+    return [match.group(0) for match in re.finditer(rf"\b{family}-\d+\b", cell)]
+
+
+def _first_id(cell: str, family: str) -> str | None:
+    found = _ids(cell, family)
+    return found[0] if found else None
+
+
+def _priority(cell: str) -> str | None:
+    match = re.search(r"\bP([0-4])\b", cell.upper())
+    return f"P{match.group(1)}" if match else None
+
+
+def _title(raw_id: str, text: str) -> str:
+    title = f"{raw_id}: {text}".strip()
+    if len(title) <= MAX_TITLE:
+        return title
+    return title[: MAX_TITLE - 1].rstrip() + "…"
+
+
+def _node_id(run_id: str, raw_id: str) -> str:
+    return f"itsf:{run_id}:{raw_id}"
+
+
+def _raw_id(external_id: str) -> str:
+    return external_id.rsplit(":", 1)[-1]
+
+
+def _file_name(raw_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", raw_id) + ".md"
+
+
+def _acceptance_map(text: str) -> dict[str, str]:
+    """Collect ``AC-*`` criteria from any acceptance-criteria table."""
+
+    result: dict[str, str] = {}
+    for header, rows in _tables(text):
+        id_at = _column(header, ("id", "ид"))
+        text_at = _column(
+            header, ("критерий", "criterion", "какпроверить", "проверка", "howtocheck")
+        )
+        if id_at is None or text_at is None:
+            continue
+        for row in rows:
+            ac_id = _first_id(_cell(row, id_at), "AC")
+            value = _cell(row, text_at)
+            if ac_id and value:
+                result[ac_id] = value
+    return result
+
+
+def _status_map(text: str) -> dict[str, str]:
+    """Collect coverage statuses (draft/implemented/verified/superseded)."""
+
+    result: dict[str, str] = {}
+    for header, rows in _tables(text):
+        status_at = _column(header, ("статус", "status", "покрытие", "coverage"))
+        if status_at is None:
+            continue
+        for row in rows:
+            status = _norm(_cell(row, status_at))
+            if status not in VALID_REQUIREMENT_STATUSES:
+                continue
+            joined = " | ".join(row)
+            for family in ("BR", "FR", "NFR", "UC"):
+                for raw_id in _ids(joined, family):
+                    result[raw_id] = status
+    return result
+
+
+def parse_requirements(run_dir: Path, run_id: str, report: ExportReport) -> list[Node]:
+    """Parse BR/FR/NFR/UC tables into requirement nodes.
+
+    Missing artifacts are skipped; a present artifact without a single row of
+    its family is reported — an empty table is a defect, not "no requirements".
+    """
+
+    ac_map: dict[str, str] = {}
+    status_map: dict[str, str] = {}
+    for filename in dict.fromkeys(REQUIREMENT_FILES.values()):
+        path = run_dir / filename
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            ac_map.update(_acceptance_map(text))
+            status_map.update(_status_map(text))
+    matrix = run_dir / "traceability-matrix.md"
+    if matrix.is_file():
+        status_map.update(_status_map(matrix.read_text(encoding="utf-8")))
+
+    nodes: list[Node] = []
+    for family, filename in REQUIREMENT_FILES.items():
+        path = run_dir / filename
+        if not path.is_file():
+            continue
+        found = 0
+        for header, rows in _tables(path.read_text(encoding="utf-8")):
+            id_at = _column(header, ("id", "ид"))
+            if id_at is None:
+                continue
+            text_at = _column(header, ("требование", "requirement", "формулировка", "цель", "goal"))
+            source_at = _column(header, ("источник", "source"))
+            priority_at = _column(header, ("приоритет", "priority"))
+            ac_at = _column(header, ("критерийприёмки", "критерийприемки", "acceptance", "ac"))
+            actor_at = _column(header, ("актор", "actor"))
+            for row in rows:
+                raw_id = _first_id(_cell(row, id_at), family)
+                if raw_id is None:
+                    continue
+                found += 1
+                requirement_text = _cell(row, text_at) or raw_id
+                ac_refs = _ids(_cell(row, ac_at), "AC")
+                parent = _first_id(_cell(row, source_at), "BR") if family == "FR" else None
+                priority = _priority(_cell(row, priority_at))
+                meta: dict[str, Any] = {
+                    "requirement_kind": family,
+                    "requirement_status": status_map.get(raw_id, "draft"),
+                    "requirement_text": requirement_text[:MAX_TEXT],
+                    "source_artifact": filename,
+                    "run_id": run_id,
+                }
+                if priority:
+                    meta["priority"] = priority
+                if ac_refs:
+                    meta["acceptance_criteria_refs"] = ac_refs
+                actor = _cell(row, actor_at)
+                if actor:
+                    meta["actor"] = actor
+                criteria = [f"{ac_id}: {ac_map[ac_id]}" for ac_id in ac_refs if ac_id in ac_map]
+                nodes.append(
+                    Node(
+                        external_id=_node_id(run_id, raw_id),
+                        title=_title(raw_id, requirement_text),
+                        type="requirement",
+                        body=requirement_text,
+                        parent=_node_id(run_id, parent) if parent else None,
+                        priority=priority,
+                        acceptance_criteria=criteria,
+                        meta=meta,
+                    )
+                )
+        if found == 0:
+            report.warnings.append(f"{filename}: требования {family}-* не найдены")
+    return nodes
+
+
+def _priority_from_refs(refs: list[str], priorities: dict[str, str]) -> str | None:
+    """Use the strictest priority among the requirements a task closes."""
+
+    found = [priorities[ref] for ref in refs if ref in priorities]
+    if not found:
+        return None
+    return min(found, key=lambda item: int(item[1:]))
+
+
+def parse_plan(
+    plan_path: Path,
+    run_id: str,
+    report: ExportReport,
+    priorities: dict[str, str],
+    requirement_ids: set[str],
+) -> list[Node]:
+    """Parse ``plan.json`` into WBS containers (epics) and tasks."""
+
+    try:
+        data = json.loads(plan_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ExportError(f"plan.json повреждён: {plan_path}: {error}") from error
+    if not isinstance(data, dict):
+        raise ExportError(f"plan.json должен быть объектом: {plan_path}")
+
+    raw_planning = data.get("planning")
+    planning: dict[str, Any] = raw_planning if isinstance(raw_planning, dict) else {}
+    raw_wbs = planning.get("wbs")
+    wbs_entries: list[Any] = raw_wbs if isinstance(raw_wbs, list) else []
+    raw_tasks = data.get("tasks")
+    task_entries: list[Any] = raw_tasks if isinstance(raw_tasks, list) else []
+    critical_raw = planning.get("critical_path")
+    critical = {str(item) for item in critical_raw} if isinstance(critical_raw, list) else set()
+    task_ids = {
+        str(entry.get("id")).strip()
+        for entry in task_entries
+        if isinstance(entry, dict) and entry.get("id")
+    }
+
+    nodes: list[Node] = []
+    wbs_ids: set[str] = set()
+    for entry in wbs_entries:
+        if not isinstance(entry, dict):
+            continue
+        raw_id = str(entry.get("id") or "").strip()
+        if not raw_id:
+            continue
+        wbs_ids.add(raw_id)
+        parent_raw = str(entry.get("parent") or "").strip()
+        nodes.append(
+            Node(
+                external_id=_node_id(run_id, raw_id),
+                title=_title(raw_id, str(entry.get("name") or raw_id)),
+                type="epic",
+                body=f"WBS-контейнер плана: {entry.get('name') or raw_id}.",
+                parent=_node_id(run_id, parent_raw) if parent_raw else None,
+                meta={
+                    "wbs_ref": raw_id,
+                    "wbs_level": entry.get("level"),
+                    "source_artifact": "plan.json",
+                    "run_id": run_id,
+                },
+            )
+        )
+
+    for entry in task_entries:
+        if not isinstance(entry, dict):
+            continue
+        raw_id = str(entry.get("id") or "").strip()
+        if not raw_id:
+            continue
+        refs_raw = entry.get("requirement_refs")
+        refs = (
+            [str(ref).strip() for ref in refs_raw if str(ref).strip()]
+            if isinstance(refs_raw, list)
+            else []
+        )
+        known_refs = [ref for ref in refs if ref in requirement_ids]
+        unknown_refs = [ref for ref in refs if ref not in requirement_ids]
+        if unknown_refs:
+            report.warnings.append(
+                f"{raw_id}: requirement_refs не найдены в артефактах: {', '.join(unknown_refs)}"
+            )
+        deps_raw = entry.get("depends_on")
+        deps = [str(item).strip() for item in deps_raw] if isinstance(deps_raw, list) else []
+        unknown_deps = [item for item in deps if item not in task_ids]
+        if unknown_deps:
+            report.warnings.append(
+                f"{raw_id}: depends_on ссылается на задачи вне плана: {', '.join(unknown_deps)}"
+            )
+        wbs_ref = str(entry.get("wbs_ref") or "").strip()
+        if wbs_ref and wbs_ref not in wbs_ids:
+            report.warnings.append(f"{raw_id}: wbs_ref '{wbs_ref}' не объявлен в planning.wbs")
+        dod_raw = entry.get("dod")
+        dod = [str(item) for item in dod_raw] if isinstance(dod_raw, list) else []
+        estimate = entry.get("estimate_hours")
+        meta: dict[str, Any] = {
+            "requirement_refs": refs,
+            "source_artifact": "plan.json",
+            "run_id": run_id,
+        }
+        for key in ("wbs_ref", "story_points", "buffer_percent", "owner", "dor"):
+            if entry.get(key) is not None:
+                meta[key] = entry[key]
+        if entry.get("is_critical_path") or raw_id in critical:
+            meta["is_critical_path"] = True
+        if dod:
+            meta["dod"] = dod
+        refs_line = ", ".join(refs) if refs else "—"
+        nodes.append(
+            Node(
+                external_id=_node_id(run_id, raw_id),
+                title=_title(raw_id, str(entry.get("title") or raw_id)),
+                type="task",
+                body=f"Закрывает: {refs_line}. WBS: {wbs_ref or '—'}.",
+                parent=_node_id(run_id, wbs_ref) if wbs_ref in wbs_ids else None,
+                depends_on=[_node_id(run_id, item) for item in deps],
+                relates_to=[_node_id(run_id, ref) for ref in known_refs],
+                priority=_priority_from_refs(known_refs, priorities) or "P2",
+                estimate_hours=(float(estimate) if isinstance(estimate, (int, float)) else None),
+                acceptance_criteria=dod,
+                meta=meta,
+            )
+        )
+    return nodes
+
+
+FAMILY_ORDER: dict[str, int] = {"BR": 0, "FR": 1, "NFR": 2, "UC": 3}
+TYPE_ORDER: dict[str, int] = {"requirement": 0, "epic": 1, "task": 2}
+
+
+def _sort_key(node: Node) -> tuple[int, int, int, str]:
+    raw = _raw_id(node.external_id)
+    family, _, number = raw.partition("-")
+    return (
+        TYPE_ORDER.get(node.type, 9),
+        FAMILY_ORDER.get(family, 9),
+        int(number) if number.isdigit() else 0,
+        raw,
+    )
+
+
+def render_node(node: Node, run_id: str) -> str:
+    """Render one node as a TaskHub-compatible markdown file."""
+
+    front: dict[str, Any] = {
+        "id": node.external_id,
+        "title": node.title,
+        "type": node.type,
+    }
+    if node.parent:
+        front["parent"] = node.parent
+    front["status"] = node.status
+    if node.priority:
+        front["priority"] = node.priority
+    if node.estimate_hours is not None:
+        front["effort"] = node.estimate_hours
+        front["unit"] = "hours"
+    if node.depends_on:
+        front["depends_on"] = node.depends_on
+    if node.relates_to:
+        front["relates_to"] = node.relates_to
+    front["tags"] = ["itsf", run_id]
+    if node.acceptance_criteria:
+        front["acceptance_criteria"] = node.acceptance_criteria
+    if node.meta:
+        front["meta"] = node.meta
+    body = node.body.strip() or node.title
+    lines = ["---", *_yaml_lines(front), "---", "", "## Проблема", "", body, ""]
+    return "\n".join(lines)
+
+
+def export_taskhub(
+    run: Path,
+    *,
+    dest: Path | None = None,
+    plan: Path | None = None,
+    run_id: str | None = None,
+    dry_run: bool = False,
+) -> ExportReport:
+    """Write the run's requirements (and plan, when present) as a TaskHub backlog.
+
+    Args:
+        run: Каталог прогона, например ``output/auto-001``.
+        dest: Каталог назначения; по умолчанию ``<run>/taskhub``. Для импорта
+            в проект TaskHub это обычно ``<project>/docs/backlog/itsf-<run>``.
+        plan: Путь к ``plan.json``; по умолчанию ``<run>/plan.json``.
+        run_id: Префикс идентификаторов; по умолчанию имя каталога прогона.
+        dry_run: Ничего не писать, только вернуть отчёт.
+
+    Returns:
+        Отчёт: сколько узлов каждого типа записано и что осталось за кадром.
+
+    Raises:
+        ExportError: Каталог прогона не найден или ``plan.json`` повреждён.
+    """
+
+    run_dir = run.expanduser()
+    if not run_dir.is_dir():
+        raise ExportError(f"каталог прогона не найден: {run_dir}")
+    resolved = (run_id or run_dir.name).strip()
+    if not resolved:
+        raise ExportError("не удалось определить run-id: передайте --run-id")
+    target = dest.expanduser() if dest is not None else run_dir / "taskhub"
+    report = ExportReport(run_id=resolved, dest=target)
+
+    nodes = parse_requirements(run_dir, resolved, report)
+    requirement_ids = {_raw_id(node.external_id) for node in nodes}
+    priorities = {
+        _raw_id(node.external_id): node.priority for node in nodes if node.priority is not None
+    }
+
+    plan_path = plan.expanduser() if plan is not None else run_dir / "plan.json"
+    if plan_path.is_file():
+        nodes.extend(parse_plan(plan_path, resolved, report, priorities, requirement_ids))
+    else:
+        report.warnings.append(
+            f"{plan_path} не найден: экспортированы только требования (без T-* и WBS)"
+        )
+
+    report.requirements = sum(1 for node in nodes if node.type == "requirement")
+    report.containers = sum(1 for node in nodes if node.type == "epic")
+    report.tasks = sum(1 for node in nodes if node.type == "task")
+
+    nodes.sort(key=_sort_key)
+    if not dry_run:
+        target.mkdir(parents=True, exist_ok=True)
+    for node in nodes:
+        name = _file_name(_raw_id(node.external_id))
+        report.files.append(name)
+        if not dry_run:
+            (target / name).write_text(render_node(node, resolved), encoding="utf-8")
+    return report

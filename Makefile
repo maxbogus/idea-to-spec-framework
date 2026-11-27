@@ -33,7 +33,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Интерпретатор Python переопределяем: в Windows его обычно вызывают `python`.
 PYTHON ?= python3
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-eval-report check-run check-runs check-policy check-dor check-dor-runs list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval lint-py
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-eval-report check-run check-runs check-policy check-dor check-dor-runs list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -55,6 +55,9 @@ scaffold-full: ## Развернуть каркас прогона со всем
 
 scaffold-all: ## Каркас + расширенные диаграммы + все паки: make scaffold-all RUN=demo-all
 	@bash $(SCRIPTS)/scaffold-run.sh "$(RUN)" all "" "$(OUT_ROOT)"
+
+taskhub-export: ## Экспорт прогона в бэклог TaskHub: make taskhub-export RUN=auto-001 [DEST=<project>/docs/backlog/itsf-<run>]
+	@uv run idea-to-spec-framework export-taskhub --run "$(OUT_ROOT)/$(RUN)" $(if $(DEST),--dest "$(DEST)",)
 
 render: ## Отрендерить .mmd -> .png: make render RUN=auto-001
 	@bash $(SCRIPTS)/render-diagrams.sh "$(OUT_ROOT)/$(RUN)/diagrams" "$(MERMAID_CFG)"

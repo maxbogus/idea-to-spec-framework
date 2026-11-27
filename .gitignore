@@ -29,6 +29,9 @@ docs/evaluation/*.local.json
 docs/evaluation/traces/
 docs/evaluation/raw/
 output/*/_raw/
+# Экспорт в TaskHub по умолчанию пишется рядом с прогоном и не коммитится:
+# у потребителя бэклог живёт в его проекте (`docs/backlog/itsf-<run>`).
+output/*/taskhub/
 
 # ===== OS / editor =====
 .DS_Store

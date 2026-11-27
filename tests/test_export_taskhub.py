@@ -1,0 +1,199 @@
+"""Контракт экспорта прогона в бэклог TaskHub (`itsf_taskhub`).
+
+Проверяется то, на что опирается импортёр TaskHub: префиксы id, `type`,
+`parent`, `relates_to`, `meta`, acceptance criteria и детерминизм вывода.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+import itsf_taskhub
+from itsf_taskhub import ExportError, export_taskhub
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN = ROOT / "output" / "auto-001"
+ARTIFACTS = (
+    "business-requirements.md",
+    "functional-requirements.md",
+    "nonfunctional-requirements.md",
+    "use-cases.md",
+    "traceability-matrix.md",
+)
+
+PLAN: dict[str, Any] = {
+    "tasks": [
+        {
+            "id": "T-1",
+            "wbs_ref": "WBS-1.1",
+            "requirement_refs": ["FR-1", "BR-1"],
+            "title": "API заметок",
+            "estimate_hours": 16,
+            "story_points": 5,
+            "depends_on": [],
+            "is_critical_path": True,
+            "buffer_percent": 20,
+            "owner": "tech lead",
+            "status": "todo",
+            "dor": {"passed": True, "missing": []},
+            "dod": ["unit tests", "code review"],
+        },
+        {
+            "id": "T-2",
+            "wbs_ref": "WBS-1.1",
+            "requirement_refs": ["FR-2"],
+            "title": "UI редактора",
+            "estimate_hours": 8,
+            "depends_on": ["T-1"],
+            "status": "todo",
+        },
+    ],
+    "planning": {
+        "wbs": [
+            {"id": "WBS-1", "name": "Реализация", "level": 1, "parent": None},
+            {"id": "WBS-1.1", "name": "API", "level": 2, "parent": "WBS-1"},
+        ],
+        "critical_path": ["T-1"],
+    },
+}
+
+
+def _frontmatter(path: Path) -> dict[str, Any]:
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    block = text.split("---", 2)[1]
+    data = yaml.safe_load(block)
+    assert isinstance(data, dict)
+    return data
+
+
+def _run_copy(tmp_path: Path, plan: dict[str, Any] | None = None) -> Path:
+    run = tmp_path / "auto-009"
+    run.mkdir()
+    for name in ARTIFACTS:
+        shutil.copy2(RUN / name, run / name)
+    if plan is not None:
+        (run / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    return run
+
+
+def test_export_requirements_only(tmp_path: Path) -> None:
+    """Без плана экспортируются требования — и об этом сказано в отчёте."""
+    report = export_taskhub(RUN, dest=tmp_path, run_id="test-run")
+
+    assert report.requirements >= 15
+    assert report.tasks == 0
+    assert any("plan.json" in warning for warning in report.warnings)
+    for name in ("BR-1.md", "FR-1.md", "NFR-1.md", "UC-1.md"):
+        assert name in report.files
+        assert (tmp_path / name).is_file()
+
+    fr = _frontmatter(tmp_path / "FR-1.md")
+    assert fr["id"] == "itsf:test-run:FR-1"
+    assert fr["type"] == "requirement"
+    assert fr["parent"] == "itsf:test-run:BR-1"
+    assert fr["priority"] == "P0"
+    assert fr["meta"]["requirement_kind"] == "FR"
+    assert fr["meta"]["requirement_status"] == "draft"
+    assert fr["meta"]["requirement_text"]
+    assert fr["meta"]["acceptance_criteria_refs"] == ["AC-1"]
+    assert fr["tags"] == ["itsf", "test-run"]
+    assert fr["acceptance_criteria"][0].startswith("AC-1:")
+
+    br = _frontmatter(tmp_path / "BR-1.md")
+    assert br["type"] == "requirement"
+    assert "parent" not in br
+
+
+def test_export_with_plan_links_tasks_and_wbs(tmp_path: Path) -> None:
+    """План даёт WBS-контейнеры и задачи со связями на требования."""
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+
+    report = export_taskhub(run, dest=dest)
+
+    assert report.tasks == 2
+    assert report.containers == 2
+    wbs = _frontmatter(dest / "WBS-1.1.md")
+    assert wbs["type"] == "epic"
+    assert wbs["parent"] == "itsf:auto-009:WBS-1"
+
+    task = _frontmatter(dest / "T-1.md")
+    assert task["id"] == "itsf:auto-009:T-1"
+    assert task["type"] == "task"
+    assert task["parent"] == "itsf:auto-009:WBS-1.1"
+    assert task["effort"] == 16
+    assert task["unit"] == "hours"
+    assert task["priority"] == "P0"  # строже всех закрываемых требований
+    assert task["relates_to"] == ["itsf:auto-009:FR-1", "itsf:auto-009:BR-1"]
+    assert task["acceptance_criteria"] == ["unit tests", "code review"]
+    assert task["meta"]["requirement_refs"] == ["FR-1", "BR-1"]
+    assert task["meta"]["story_points"] == 5
+    assert task["meta"]["is_critical_path"] is True
+
+    second = _frontmatter(dest / "T-2.md")
+    assert second["depends_on"] == ["itsf:auto-009:T-1"]
+
+
+def test_unknown_requirement_ref_is_reported(tmp_path: Path) -> None:
+    """Ссылка на несуществующее требование — предупреждение, а не немая связь."""
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][0]["requirement_refs"] = ["FR-99", "FR-1"]
+    run = _run_copy(tmp_path, plan)
+
+    report = export_taskhub(run, dest=tmp_path / "dest")
+
+    assert any("FR-99" in warning for warning in report.warnings)
+    task = _frontmatter(tmp_path / "dest" / "T-1.md")
+    assert task["relates_to"] == ["itsf:auto-009:FR-1"]
+    assert task["meta"]["requirement_refs"] == ["FR-99", "FR-1"]
+
+
+def test_output_is_deterministic(tmp_path: Path) -> None:
+    """Повторный экспорт даёт те же байты: прогоны сравнимы между собой."""
+    run = _run_copy(tmp_path, PLAN)
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+
+    export_taskhub(run, dest=first)
+    export_taskhub(run, dest=second)
+
+    names = sorted(path.name for path in first.glob("*.md"))
+    assert names == sorted(path.name for path in second.glob("*.md"))
+    for name in names:
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+def test_dry_run_writes_nothing(tmp_path: Path) -> None:
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+
+    report = export_taskhub(run, dest=dest, dry_run=True)
+
+    assert report.files
+    assert not dest.exists()
+
+
+def test_missing_run_raises(tmp_path: Path) -> None:
+    with pytest.raises(ExportError):
+        export_taskhub(tmp_path / "absent", dest=tmp_path / "dest")
+
+
+def test_broken_plan_raises(tmp_path: Path) -> None:
+    run = _run_copy(tmp_path)
+    (run / "plan.json").write_text("{not json", encoding="utf-8")
+
+    with pytest.raises(ExportError):
+        export_taskhub(run, dest=tmp_path / "dest")
+
+
+def test_title_is_bounded() -> None:
+    title = itsf_taskhub._title("FR-9", "x" * 500)
+    assert len(title) <= itsf_taskhub.MAX_TITLE
+    assert title.startswith("FR-9:")

@@ -73,6 +73,27 @@ entry point: /path/to/framework/prompts/start.md
 next: make -C /path/to/framework scaffold RUN=demo-001
 ```
 
+## Режим 4. Экспорт в TaskHub
+
+Прогон можно превратить в бэклог TaskHub, не добавляя Python-зависимость:
+экспортёр пишет файлы по контракту `taskhub.services.backlog_importer`.
+
+```bash
+uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
+  --dest <project>/docs/backlog/itsf-auto-001 --run-id auto-001
+```
+
+- требования `BR/FR/NFR/UC` → `type: requirement` (узлы графа, не работа);
+- `plan.json` (ответ Project Manager) → `type: task` + WBS `type: epic`;
+- `id` префиксуются: `itsf:<run-id>:<ID>`; `depends_on`/`relates_to`/`parent`
+  переписываются на префикс;
+- без `plan.json` экспортируются только требования, отчёт содержит
+  предупреждение.
+
+Импорт на стороне TaskHub: `taskhub import-backlog --project <slug> --path <dest>`
+или обычный `import-all` (каталог `<project>/docs/backlog` сканируется
+рекурсивно).
+
 ## Чего не делаем
 
 - Не копируем скилы в каталог агента: пути и точки входа достаточно.
