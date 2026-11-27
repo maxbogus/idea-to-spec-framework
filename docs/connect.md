@@ -92,7 +92,10 @@ uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
 - если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
   требует `plan.json`: задачи матрицы должны быть в плане, а
   `requirement_refs` — ссылаться на существующие требования; эталон полей —
-  `templates/plan.json`.
+  `templates/plan.json`;
+- смена прогона объявляется экспортом: `--supersedes <old-run>` пишет
+  `meta.supersedes` в каждый узел, импортёр архивирует старый прогон целиком;
+  без декларации отчёт предупреждает о чужом прогоне в каталоге назначения.
 
 Импорт на стороне TaskHub: `taskhub import-backlog --project <slug> --path <dest>`
 или обычный `import-all` (каталог `<project>/docs/backlog` сканируется

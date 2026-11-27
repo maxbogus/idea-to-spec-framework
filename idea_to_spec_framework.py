@@ -295,6 +295,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--plan", type=Path, default=None, help="plan.json (по умолчанию <run>/plan.json)"
     )
     taskhub.add_argument("--run-id", default=None, help="id прогона (по умолчанию имя каталога)")
+    taskhub.add_argument(
+        "--supersedes",
+        action="append",
+        default=None,
+        metavar="RUN_ID",
+        help="прогон, который этот экспорт вытесняет (флаг можно повторять)",
+    )
     taskhub.add_argument("--dry-run", action="store_true", help="ничего не писать")
     return parser
 
@@ -328,6 +335,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 dest=Path(args.dest) if args.dest else None,
                 plan=Path(args.plan) if args.plan else None,
                 run_id=args.run_id,
+                supersedes=tuple(args.supersedes or ()),
                 dry_run=bool(args.dry_run),
             )
         except itsf_taskhub.ExportError as error:

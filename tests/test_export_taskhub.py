@@ -243,3 +243,47 @@ def test_plan_problems_reports_empty_plan() -> None:
 
     assert any("tasks" in problem for problem in problems)
     assert any("planning" in problem for problem in problems)
+
+
+def test_export_writes_supersedes_meta(tmp_path: Path) -> None:
+    """Замена прогона объявляется в файлах: так её видит `import-all`."""
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+
+    report = export_taskhub(run, dest=dest, run_id="auto-009-b", supersedes=["auto-009"])
+
+    assert report.supersedes == ["auto-009"]
+    for name in ("FR-1.md", "T-1.md", "WBS-1.md"):
+        assert _frontmatter(dest / name)["meta"]["supersedes"] == ["auto-009"]
+
+
+def test_export_warns_when_dest_holds_another_run(tmp_path: Path) -> None:
+    """Переиспользованный каталог — так бэклог и удваивается."""
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+    export_taskhub(run, dest=dest, run_id="auto-009")
+
+    report = export_taskhub(run, dest=dest, run_id="auto-009-b")
+
+    assert any("auto-009" in warning and "supersedes" in warning for warning in report.warnings)
+
+
+def test_export_stops_warning_once_the_takeover_is_declared(tmp_path: Path) -> None:
+    """Предупреждение снимается, как только замена объявлена."""
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+    export_taskhub(run, dest=dest, run_id="auto-009")
+
+    report = export_taskhub(run, dest=dest, run_id="auto-009-b", supersedes=["auto-009"])
+
+    assert report.warnings == []
+
+
+def test_export_ignores_supersedes_of_itself(tmp_path: Path) -> None:
+    """Прогон не вытесняет сам себя: просьба попадает в отчёт, а не в файлы."""
+    run = _run_copy(tmp_path, PLAN)
+
+    report = export_taskhub(run, dest=tmp_path / "dest", supersedes=["auto-009"])
+
+    assert report.supersedes == []
+    assert any("себя не вытесняет" in warning for warning in report.warnings)

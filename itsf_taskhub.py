@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -88,6 +89,8 @@ class ExportReport:
     tasks: int = 0
     containers: int = 0
     files: list[str] = field(default_factory=list)
+    #: Прогоны, которые этот экспорт объявляет вытесненными (`meta.supersedes`).
+    supersedes: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -99,6 +102,7 @@ class ExportReport:
             "tasks": self.tasks,
             "containers": self.containers,
             "files": self.files,
+            "supersedes": self.supersedes,
             "warnings": self.warnings,
         }
 
@@ -213,6 +217,29 @@ def _raw_id(external_id: str) -> str:
 
 def _file_name(raw_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", raw_id) + ".md"
+
+
+#: Строка frontmatter с id узла: `id: itsf:<run-id>:<ID>` (кавычки необязательны).
+_NODE_ID_LINE_RE = re.compile(r"^id:\s*\"?itsf:([^:\"\n]+):", re.MULTILINE)
+
+
+def _runs_in_dir(directory: Path) -> set[str]:
+    """Идентификаторы прогонов, уже экспортированных в каталог.
+
+    Читается только начало файла: `id` стоит первой строкой frontmatter, а
+    полный текст требований для этой проверки не нужен.
+    """
+
+    found: set[str] = set()
+    if not directory.is_dir():
+        return found
+    for path in sorted(directory.glob("*.md")):
+        try:
+            head = path.read_text(encoding="utf-8")[:500]
+        except OSError:
+            continue
+        found.update(_NODE_ID_LINE_RE.findall(head))
+    return found
 
 
 def _acceptance_map(text: str) -> dict[str, str]:
@@ -630,6 +657,7 @@ def export_taskhub(
     dest: Path | None = None,
     plan: Path | None = None,
     run_id: str | None = None,
+    supersedes: Sequence[str] = (),
     dry_run: bool = False,
 ) -> ExportReport:
     """Write the run's requirements (and plan, when present) as a TaskHub backlog.
@@ -640,6 +668,9 @@ def export_taskhub(
             в проект TaskHub это обычно ``<project>/docs/backlog/itsf-<run>``.
         plan: Путь к ``plan.json``; по умолчанию ``<run>/plan.json``.
         run_id: Префикс идентификаторов; по умолчанию имя каталога прогона.
+        supersedes: Прогоны, которые этот экспорт вытесняет. Намерение
+            записывается в ``meta.supersedes`` каждого узла: импортёр TaskHub
+            архивирует указанные прогоны, а не угадывает по ``run_id``.
         dry_run: Ничего не писать, только вернуть отчёт.
 
     Returns:
@@ -657,6 +688,15 @@ def export_taskhub(
         raise ExportError("не удалось определить run-id: передайте --run-id")
     target = dest.expanduser() if dest is not None else run_dir / "taskhub"
     report = ExportReport(run_id=resolved, dest=target)
+    declared: list[str] = []
+    for value in supersedes:
+        cleaned = str(value).strip()
+        if cleaned == resolved:
+            report.warnings.append(f"--supersedes {resolved}: текущий прогон себя не вытесняет")
+            continue
+        if cleaned and cleaned not in declared:
+            declared.append(cleaned)
+    report.supersedes = declared
 
     nodes = parse_requirements(run_dir, resolved, report)
     requirement_ids = {_raw_id(node.external_id) for node in nodes}
@@ -671,6 +711,18 @@ def export_taskhub(
         report.warnings.append(
             f"{plan_path} не найден: экспортированы только требования (без T-* и WBS)"
         )
+
+    # Переиспользованный каталог — самая частая причина «бэклог пухнет»: старый
+    # прогон остаётся в той же папке и импортируется снова.
+    stale = sorted(_runs_in_dir(target) - {resolved, *declared})
+    if stale:
+        report.warnings.append(
+            f"{target}: уже содержит прогон(ы) {', '.join(stale)} — "
+            "передайте --supersedes <run-id>, иначе бэклог будет расти"
+        )
+    for node in nodes:
+        if declared:
+            node.meta["supersedes"] = list(declared)
 
     report.requirements = sum(1 for node in nodes if node.type == "requirement")
     report.containers = sum(1 for node in nodes if node.type == "epic")
