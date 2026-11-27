@@ -89,6 +89,9 @@ uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
   переписываются на префикс;
 - без `plan.json` экспортируются только требования, отчёт содержит
   предупреждение;
+- `meta.document_refs` называет артефакт-источник слагом
+  (`functional-requirements`), а задача и WBS — `plan`: содержимое остаётся в
+  файле прогона, TaskHub хранит только ссылку;
 - если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
   требует `plan.json`: задачи матрицы должны быть в плане, а
   `requirement_refs` — ссылаться на существующие требования; эталон полей —

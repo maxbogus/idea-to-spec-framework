@@ -287,3 +287,69 @@ def test_export_ignores_supersedes_of_itself(tmp_path: Path) -> None:
 
     assert report.supersedes == []
     assert any("себя не вытесняет" in warning for warning in report.warnings)
+
+
+def test_requirement_meta_names_its_artifact(tmp_path: Path) -> None:
+    """`meta.document_refs` — slug артефакта, а не копия его содержимого.
+
+    Слаг (имя файла без `.md`) выбран, чтобы будущая связь `Document ↔ WorkItem`
+    сматчилась с `Document.slug` без преобразований: содержимое живёт в файле
+    прогона, TaskHub хранит только ссылку.
+    """
+    report = export_taskhub(RUN, dest=tmp_path, run_id="test-run")
+
+    assert report.requirements >= 15
+    assert _frontmatter(tmp_path / "FR-1.md")["meta"]["document_refs"] == [
+        "functional-requirements"
+    ]
+    assert _frontmatter(tmp_path / "UC-1.md")["meta"]["document_refs"] == ["use-cases"]
+
+
+def test_every_requirement_family_names_its_own_artifact(tmp_path: Path) -> None:
+    """Семейство → свой артефакт: NFR не должен указывать на FR."""
+    export_taskhub(RUN, dest=tmp_path, run_id="test-run")
+
+    expected = {
+        "BR-1.md": "business-requirements",
+        "FR-1.md": "functional-requirements",
+        "NFR-1.md": "nonfunctional-requirements",
+        "UC-1.md": "use-cases",
+    }
+    for name, slug in expected.items():
+        refs = _frontmatter(tmp_path / name)["meta"]["document_refs"]
+        assert refs == [slug], name
+
+
+def test_plan_nodes_point_at_the_plan(tmp_path: Path) -> None:
+    """Задача и WBS-контейнер ссылаются на план — их источник, а не артефакт роли."""
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+
+    export_taskhub(run, dest=dest)
+
+    assert _frontmatter(dest / "T-1.md")["meta"]["document_refs"] == ["plan"]
+    assert _frontmatter(dest / "WBS-1.md")["meta"]["document_refs"] == ["plan"]
+
+
+def test_nfr_parent_follows_an_explicit_source(tmp_path: Path) -> None:
+    """NFR подчиняется BR только при явной ссылке в колонке «Источник».
+
+    Угадывать родителя нельзя: «факт без источника — не факт». В артефактах
+    v0.3 колонки «Источник» у NFR нет вовсе, поэтому связь появляется только
+    тогда, когда роль её действительно указала.
+    """
+    run = _run_copy(tmp_path)
+    (run / "nonfunctional-requirements.md").write_text(
+        "# Нефункциональные требования\n\n"
+        "| ID | Категория | Требование | Источник | Мера / Порог | Метод проверки |\n"
+        "|---|---|---|---|---|---|\n"
+        "| NFR-1 | security | Логи без персональных данных | BR-1 | 0 ПДн в логах | выборочная проверка |\n"
+        "| NFR-2 | performance | Отклик списка | — | p95 <= 2 с | замер |\n",
+        encoding="utf-8",
+    )
+    dest = tmp_path / "dest"
+
+    export_taskhub(run, dest=dest)
+
+    assert _frontmatter(dest / "NFR-1.md")["parent"] == "itsf:auto-009:BR-1"
+    assert "parent" not in _frontmatter(dest / "NFR-2.md")

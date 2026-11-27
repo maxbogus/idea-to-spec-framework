@@ -219,6 +219,17 @@ def _file_name(raw_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", raw_id) + ".md"
 
 
+def _document_slug(artifact: str) -> str:
+    """Slug документа для ``meta.document_refs``: имя артефакта без расширения.
+
+    Slug, а не имя файла: содержимое артефакта остаётся в файле прогона, а
+    TaskHub хранит ссылку. Будущая связь `Document ↔ WorkItem` сматчится с
+    `Document.slug` (`functional-requirements`) без преобразований.
+    """
+
+    return Path(artifact).stem
+
+
 #: Строка frontmatter с id узла: `id: itsf:<run-id>:<ID>` (кавычки необязательны).
 _NODE_ID_LINE_RE = re.compile(r"^id:\s*\"?itsf:([^:\"\n]+):", re.MULTILINE)
 
@@ -321,13 +332,18 @@ def parse_requirements(run_dir: Path, run_id: str, report: ExportReport) -> list
                 found += 1
                 requirement_text = _cell(row, text_at) or raw_id
                 ac_refs = _ids(_cell(row, ac_at), "AC")
-                parent = _first_id(_cell(row, source_at), "BR") if family == "FR" else None
+                # BR ни на что не опирается: его источник — факт или документ, а
+                # не другое требование. Для остальных семейств родитель берётся
+                # только из явной колонки «Источник» — угаданный родитель был бы
+                # утверждением без источника.
+                parent = None if family == "BR" else _first_id(_cell(row, source_at), "BR")
                 priority = _priority(_cell(row, priority_at))
                 meta: dict[str, Any] = {
                     "requirement_kind": family,
                     "requirement_status": status_map.get(raw_id, "draft"),
                     "requirement_text": requirement_text[:MAX_TEXT],
                     "source_artifact": filename,
+                    "document_refs": [_document_slug(filename)],
                     "run_id": run_id,
                 }
                 if priority:
@@ -551,6 +567,7 @@ def parse_plan(
                     "wbs_ref": raw_id,
                     "wbs_level": entry.get("level"),
                     "source_artifact": "plan.json",
+                    "document_refs": ["plan"],
                     "run_id": run_id,
                 },
             )
@@ -578,6 +595,7 @@ def parse_plan(
         meta: dict[str, Any] = {
             "requirement_refs": refs,
             "source_artifact": "plan.json",
+            "document_refs": ["plan"],
             "run_id": run_id,
         }
         for key in ("wbs_ref", "story_points", "buffer_percent", "owner", "dor"):
