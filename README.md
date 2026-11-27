@@ -117,8 +117,14 @@ make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
 Контракт приёмной стороны — `taskhub.services.backlog_importer`: импорт
 идемпотентен, `depends_on` строит `blocked_by`, `relates_to` — `relates`,
 `parent` — иерархию. Экспорт детерминирован, поэтому повторный прогон не
-создаёт дублей. `plan.json` — ответ роли Project Manager (схема
-`prompts/schemas.yaml`), сохранённый в каталог прогона.
+создаёт дублей.
+
+`plan.json` — ответ роли Project Manager, сохранённый в каталог прогона:
+эталон полей — `templates/plan.json`, верхний уровень — `prompts/schemas.yaml`.
+Если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
+требует план: задачи матрицы должны быть в плане, а `requirement_refs` —
+ссылаться на существующие требования. Без плана экспортируются только
+требования, и отчёт об этом предупреждает.
 
 ## Команды
 

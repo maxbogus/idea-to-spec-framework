@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 import itsf_taskhub
-from itsf_taskhub import ExportError, export_taskhub
+from itsf_taskhub import ExportError, export_taskhub, plan_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / "output" / "auto-001"
@@ -197,3 +197,49 @@ def test_title_is_bounded() -> None:
     title = itsf_taskhub._title("FR-9", "x" * 500)
     assert len(title) <= itsf_taskhub.MAX_TITLE
     assert title.startswith("FR-9:")
+
+
+def test_plan_problems_accepts_a_consistent_plan() -> None:
+    """Согласованный план не даёт проблем — иначе гейт бесполезен."""
+
+    assert plan_problems(PLAN) == []
+
+
+def test_plan_problems_rejects_non_positive_estimate() -> None:
+    """Нулевая оценка — ошибка формата; отсутствие оценки — законно."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][0]["estimate_hours"] = 0
+    problems = plan_problems(plan)
+    assert any("T-1" in problem and "estimate_hours" in problem for problem in problems)
+
+    del plan["tasks"][0]["estimate_hours"]
+    assert plan_problems(plan) == []
+
+
+def test_plan_problems_cross_checks_refs_only_with_known_set() -> None:
+    """Ссылки на требования проверяются только против артефактов прогона."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][0]["requirement_refs"] = ["FR-99"]
+
+    assert plan_problems(plan) == []
+    assert any("FR-99" in problem for problem in plan_problems(plan, {"FR-1", "FR-2", "BR-1"}))
+
+
+def test_plan_problems_reports_dangling_dependency() -> None:
+    """Зависимость на задачу вне плана — проблема, а не молчаливая связь."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][1]["depends_on"] = ["T-9"]
+
+    assert any("T-9" in problem for problem in plan_problems(plan))
+
+
+def test_plan_problems_reports_empty_plan() -> None:
+    """Пустой план — не «нет работы», а незаполненный артефакт."""
+
+    problems = plan_problems({"tasks": [], "planning": {}})
+
+    assert any("tasks" in problem for problem in problems)
+    assert any("planning" in problem for problem in problems)

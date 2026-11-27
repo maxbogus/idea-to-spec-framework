@@ -88,7 +88,11 @@ uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
 - `id` префиксуются: `itsf:<run-id>:<ID>`; `depends_on`/`relates_to`/`parent`
   переписываются на префикс;
 - без `plan.json` экспортируются только требования, отчёт содержит
-  предупреждение.
+  предупреждение;
+- если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
+  требует `plan.json`: задачи матрицы должны быть в плане, а
+  `requirement_refs` — ссылаться на существующие требования; эталон полей —
+  `templates/plan.json`.
 
 Импорт на стороне TaskHub: `taskhub import-backlog --project <slug> --path <dest>`
 или обычный `import-all` (каталог `<project>/docs/backlog` сканируется

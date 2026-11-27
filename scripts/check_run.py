@@ -16,6 +16,9 @@
 - в traceability-matrix у каждого `FR-*` есть задача `T-*` и статус
   покрытия — если матрица в новом формате (P4); старый формат без этих
   колонок принимается, как и в lifecycle-проверках;
+- `plan.json` (ответ Project Manager) согласован с матрицей: колонка задачи
+  есть — план обязателен, его `T-*` совпадают со ссылками матрицы, а
+  `requirement_refs` ссылаются на существующие требования (P1);
 - реестр вопросов между этапами (P3): у снятого вопроса есть тема, этап,
   источник и существующие артефакты; повтор темы закрытого вопроса —
   только через `Переоткрывает: Q-n: причина`; `[HYPOTHESIS: Q-n]` при
@@ -28,11 +31,21 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 
-from idea_to_spec.gate_checklists import extract_gate_payloads, validate_gate_payload
+#: Корень репозитория: `itsf_taskhub` лежит рядом со `scripts/`, а не в нём.
+_REPO_DIR = str(Path(__file__).resolve().parent.parent)
+if _REPO_DIR not in sys.path:
+    sys.path.insert(0, _REPO_DIR)
+
+from idea_to_spec.gate_checklists import (  # noqa: E402
+    extract_gate_payloads,
+    validate_gate_payload,
+)
+from itsf_taskhub import plan_problems  # noqa: E402
 
 #: Регулярки идентификаторов семейств артефактов.
 ID_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -521,6 +534,72 @@ def _check_task_traceability(
             problems.append(
                 f"{fr}: упомянут в traceability-matrix.md без строки с задачей (T-*) и статусом"
             )
+
+
+def _check_plan(
+    run_dir: Path,
+    trac_text: str,
+    defined: dict[str, set[str]],
+    problems: list[str],
+) -> None:
+    """`plan.json` существует и согласован с матрицей трассировки (P1).
+
+    Зачем. Матрица ссылается на задачи `T-*`, но сами задачи до P1 жили только
+    в ответе роли: проверить, что `T-4` из матрицы вообще есть в плане, было
+    нечем. План без оценки или со ссылкой на несуществующее требование
+    проходил гейт.
+
+    Проверка условна по формату матрицы (тот же приём, что у lifecycle и
+    `_check_task_traceability`): нет колонки задачи — требований к плану нет.
+    Правила плана живут в `itsf_taskhub.plan_problems`, чтобы экспортёр и гейт
+    не разъезжались.
+
+    Args:
+        run_dir: Каталог прогона (`output/<run-id>`).
+        trac_text: Текст `traceability-matrix.md`.
+        defined: Идентификаторы, определённые в артефактах, по семействам.
+        problems: Список накопленных проблем (дополняется на месте).
+    """
+
+    rows = _rows(trac_text)
+    header = _matrix_header(rows)
+    if header is None:
+        return
+    task_at = _column_index(header, _TASK_HEADERS)
+    if task_at is None:
+        return
+
+    plan_path = run_dir / "plan.json"
+    if not plan_path.is_file():
+        problems.append(
+            "plan.json отсутствует: в traceability-matrix.md есть колонка задачи (T-*), "
+            "а плана Project Manager нет"
+        )
+        return
+    try:
+        data = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        problems.append(f"plan.json: не читается ({error})")
+        return
+
+    known = defined["BR"] | defined["FR"] | defined["NFR"] | defined["UC"]
+    for problem in plan_problems(data, known):
+        problems.append(f"plan.json: {problem}")
+
+    raw_tasks = data.get("tasks") if isinstance(data, dict) else None
+    plan_ids = {
+        str(entry.get("id")).strip()
+        for entry in (raw_tasks if isinstance(raw_tasks, list) else [])
+        if isinstance(entry, dict) and entry.get("id")
+    }
+    matrix_ids: set[str] = set()
+    for cells in rows:
+        if not cells or cells is header:
+            continue
+        if task_at < len(cells):
+            matrix_ids.update(TASK_ID_RE.findall(cells[task_at]))
+    for ref in sorted(matrix_ids - plan_ids):
+        problems.append(f"{ref}: в traceability-matrix.md есть задача, которой нет в plan.json")
 
 
 #: Статус закрытого вопроса: ответ получен, источник указан.
@@ -1228,6 +1307,7 @@ def check_run(run_dir: Path) -> list[str]:
     _check_adr(spec_text, problems)
     _check_traceability(trac_text, defined, problems)
     _check_task_traceability(trac_text, defined["FR"], problems)
+    _check_plan(run_dir, trac_text, defined, problems)
     _check_open_questions(_read(run_dir / "open-questions.md"), problems, run_dir)
     _check_gate_reports(_read(run_dir / "validation-report.md"), problems)
     return problems

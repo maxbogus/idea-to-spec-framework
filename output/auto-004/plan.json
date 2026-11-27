@@ -1,0 +1,152 @@
+{
+  "schema_version": "1",
+  "note": "План v0.3: декомпозиция по матрице трассировки. Трудозатрат в прогоне нет — оценки остались допущением [HYPOTHESIS: Q-3], поэтому estimate_hours не заполнялся.",
+  "tasks": [
+    {
+      "id": "T-1",
+      "wbs_ref": "WBS-1",
+      "requirement_refs": ["FR-1", "BR-1"],
+      "title": "Гейт пустого входа",
+      "owner": "System Analyst",
+      "status": "done"
+    },
+    {
+      "id": "T-2",
+      "wbs_ref": "WBS-1",
+      "requirement_refs": ["FR-2", "BR-1"],
+      "title": "Скаффолд прогона с уровнями диаграмм",
+      "owner": "System Analyst",
+      "status": "done"
+    },
+    {
+      "id": "T-3",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["FR-3", "BR-2", "BR-9"],
+      "title": "Структурная проверка согласованности по ID",
+      "owner": "System Analyst",
+      "status": "done"
+    },
+    {
+      "id": "T-4",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["FR-4", "BR-2", "BR-9"],
+      "title": "Трассировка требования до задачи и статуса",
+      "owner": "Project Manager",
+      "status": "done"
+    },
+    {
+      "id": "T-5",
+      "wbs_ref": "WBS-3",
+      "requirement_refs": ["FR-5", "BR-3"],
+      "title": "Машинный прогон гейтов с адресным возвратом",
+      "owner": "System Analyst",
+      "status": "todo",
+      "dor": {"passed": false, "missing": ["нет версии чек-листа в отчёте гейта"]}
+    },
+    {
+      "id": "T-6",
+      "wbs_ref": "WBS-3",
+      "requirement_refs": ["FR-6", "BR-4"],
+      "title": "Дисциплина режимов и доменные триггеры",
+      "owner": "Business Analyst",
+      "status": "todo"
+    },
+    {
+      "id": "T-7",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["FR-7", "BR-5"],
+      "title": "Статусы факт, гипотеза, допущение",
+      "owner": "Business Analyst",
+      "status": "done"
+    },
+    {
+      "id": "T-8",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["FR-8", "BR-6"],
+      "title": "Открытые вопросы с impact и проверкой связки",
+      "owner": "Business Analyst",
+      "status": "done"
+    },
+    {
+      "id": "T-9",
+      "wbs_ref": "WBS-4",
+      "requirement_refs": ["FR-9", "BR-7"],
+      "title": "Eval без сети и целевой замер кейсов",
+      "owner": "Methodologist",
+      "status": "done"
+    },
+    {
+      "id": "T-10",
+      "wbs_ref": "WBS-4",
+      "requirement_refs": ["FR-10", "BR-7"],
+      "title": "Фиксация провалов модели",
+      "owner": "Methodologist",
+      "status": "done"
+    },
+    {
+      "id": "T-11",
+      "wbs_ref": "WBS-4",
+      "requirement_refs": ["FR-11", "BR-8"],
+      "title": "Подключение по корню и точке входа",
+      "owner": "Architect",
+      "status": "done"
+    },
+    {
+      "id": "T-12",
+      "wbs_ref": "WBS-4",
+      "requirement_refs": ["FR-12", "BR-8"],
+      "title": "Экспорт с манифестом sha256",
+      "owner": "Architect",
+      "status": "done"
+    },
+    {
+      "id": "T-13",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["FR-13", "BR-10", "BR-9"],
+      "title": "Скан персональных данных и секретов",
+      "owner": "System Analyst",
+      "status": "todo",
+      "dod": ["находки перечислены", "режим gate возвращает 1"]
+    },
+    {
+      "id": "T-14",
+      "wbs_ref": "WBS-3",
+      "requirement_refs": ["FR-14", "BR-5", "BR-10"],
+      "title": "Изоляция входа от инструкций",
+      "owner": "Architect",
+      "status": "todo",
+      "dod": ["prompt-injection кейс в eval", "отметка в hallucination-log"]
+    },
+    {
+      "id": "T-15",
+      "wbs_ref": "WBS-4",
+      "requirement_refs": ["FR-15", "BR-7", "BR-3"],
+      "title": "Лимит стоимости и длительности прогона",
+      "owner": "Project Manager",
+      "status": "todo",
+      "dor": {"passed": false, "missing": ["лимит 200k токенов — допущение Q-3"]}
+    },
+    {
+      "id": "T-16",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["FR-16", "BR-2", "BR-6"],
+      "title": "Diff спецификаций между двумя прогонами",
+      "owner": "System Analyst",
+      "status": "todo",
+      "dor": {"passed": false, "missing": ["критерий 80% без переписывания — допущение Q-2"]}
+    }
+  ],
+  "risks": [],
+  "roadmap": ["v0.3: структурные гейты и трассировка (T-1…T-4, T-7…T-12)", "v0.4: смысловые гейты, изоляция входа, лимиты (T-5, T-6, T-13…T-16)"],
+  "review_points": ["после закрытия Q-2, Q-3, Q-5, Q-8"],
+  "open_questions": ["кто владелец FR-5 на этапе смыслового гейта"],
+  "planning": {
+    "wbs": [
+      {"id": "WBS-1", "name": "Вход и каркас прогона", "level": 1, "parent": null},
+      {"id": "WBS-2", "name": "Проверки и трассировка", "level": 1, "parent": null},
+      {"id": "WBS-3", "name": "Гейты, режимы и изоляция", "level": 1, "parent": null},
+      {"id": "WBS-4", "name": "Eval, экспорт, подключение, лимиты", "level": 1, "parent": null}
+    ],
+    "total_buffer_hours": null
+  }
+}

@@ -289,5 +289,5 @@ eval-compare: ## Сравнить модели на eval-кейсах (make eval
 	done
 
 lint-py: ## Линтинг Python eval-обвязки и пакета: ruff + mypy
-	@uv run ruff check scripts tests idea_to_spec_framework.py
-	@uv run mypy scripts tests idea_to_spec_framework.py
+	@uv run ruff check scripts tests idea_to_spec_framework.py itsf_taskhub.py
+	@uv run mypy scripts tests idea_to_spec_framework.py itsf_taskhub.py

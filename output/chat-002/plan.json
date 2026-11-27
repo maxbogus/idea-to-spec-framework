@@ -1,0 +1,65 @@
+{
+  "schema_version": "1",
+  "note": "План собран оркестратором из матрицы трассировки этого прогона: ответ project-manager не содержал WBS и оценок. Трудозатраты не заводились — оценки модель не дала, числа были бы допущением без источника.",
+  "tasks": [
+    {
+      "id": "T-1",
+      "wbs_ref": "WBS-1",
+      "requirement_refs": ["FR-1", "BR-1"],
+      "title": "Мобильное приложение с бронированием",
+      "status": "todo"
+    },
+    {
+      "id": "T-2",
+      "wbs_ref": "WBS-1",
+      "requirement_refs": ["FR-2", "BR-2"],
+      "title": "Интеграция с календарём мастеров",
+      "status": "todo"
+    },
+    {
+      "id": "T-3",
+      "wbs_ref": "WBS-1",
+      "requirement_refs": ["FR-3", "BR-3"],
+      "title": "Админ-панель владельца бизнеса",
+      "status": "todo"
+    },
+    {
+      "id": "T-4",
+      "wbs_ref": "WBS-1",
+      "requirement_refs": ["FR-4", "BR-4", "NFR-4"],
+      "title": "Соответствие 152-ФЗ по обработке персональных данных",
+      "status": "todo"
+    },
+    {
+      "id": "T-5",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["NFR-1"],
+      "title": "Доступность интерфейса",
+      "status": "todo"
+    },
+    {
+      "id": "T-6",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["NFR-2"],
+      "title": "Безопасность данных",
+      "status": "todo"
+    },
+    {
+      "id": "T-7",
+      "wbs_ref": "WBS-2",
+      "requirement_refs": ["NFR-3"],
+      "title": "Производительность под нагрузкой",
+      "status": "todo"
+    }
+  ],
+  "risks": [],
+  "roadmap": [],
+  "review_points": [],
+  "open_questions": [],
+  "planning": {
+    "wbs": [
+      {"id": "WBS-1", "name": "Продукт", "level": 1, "parent": null},
+      {"id": "WBS-2", "name": "Нефункциональные требования", "level": 1, "parent": null}
+    ]
+  }
+}

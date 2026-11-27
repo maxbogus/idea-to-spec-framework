@@ -151,7 +151,7 @@ RUN=<run-id> PROFILE=full`.
 | System | `prompts/roles/system-analyst.md` | `methods/fact-hypothesis-forecast.md`, `skills/detect-contradictions/SKILL.md`, `skills/analyze-data/SKILL.md`, `skills/quantify-nfr/SKILL.md`, `skills/define-acceptance/SKILL.md` | `use-cases.md`, `functional-requirements.md`, `nonfunctional-requirements.md` | **SA-gate** |
 | Architecture | `prompts/roles/architect.md` | `methods/decision-keeper.md`, `skills/detect-contradictions/SKILL.md`, `skills/record-decision/SKILL.md` | `spec.md` (архитектурные ссылки) | — |
 | Validation | `subagents/fact-check.md`, `subagents/requirements-critic.md` | `methods/fact-hypothesis-forecast.md`, `skills/detect-contradictions/SKILL.md` | `validation-report.md` (в т.ч. раздел «Качество и полнота»), `hallucination-log.md` | **Spec-gate** |
-| Plan | `prompts/roles/project-manager.md` | `methods/decision-keeper.md`, `methods/strategy-and-verification.md` | `traceability-matrix.md`, `risk-register.md`, `human-oversight-plan.md` | **Spec-gate** |
+| Plan | `prompts/roles/project-manager.md` | `methods/decision-keeper.md`, `methods/strategy-and-verification.md` | `plan.json`, `traceability-matrix.md`, `risk-register.md`, `human-oversight-plan.md` | **Spec-gate** |
 | Design (CJM) | `prompts/roles/designer.md` | `skills/mock-respondents/SKILL.md`, `skills/diagram-generation/SKILL.md` | `cjm.md` | — |
 
 Порядок жёсткий: не переходи к System, пока не закрыт BA-gate; не переходи
@@ -161,6 +161,11 @@ RUN=<run-id> PROFILE=full`.
 (`prompts/roles/gate-reviewer.md`): чеклист с id передаётся во входе вызова,
 ответ содержит `checks[]` по каждому пункту и проверяется
 `make check-gate`.
+
+Ответ Project Manager сохраняется в `output/<run-id>/plan.json` (эталон полей —
+`templates/plan.json`): каркас его не создаёт, файл появляется на этапе Plan.
+Если в матрице есть колонка задачи (`T-*`), без плана `make check-run`
+возвращает прогон на доработку.
 
 ## Шаг 3a. Диаграммы
 

@@ -19,6 +19,7 @@
 - `spec.md`
 - `validation-report.md`, `hallucination-log.md`
 - `traceability-matrix.md`, `risk-register.md`, `human-oversight-plan.md`
+- `plan.json` — декомпозиция WBS-1…WBS-4 и задачи T-1…T-16 по матрице
 - `cjm.md`
 - `diagrams/` — 23 `.mmd`, `bpmn-process.bpmn`, 23 PNG (base 4 + extended 10 + применимые паки 9)
 

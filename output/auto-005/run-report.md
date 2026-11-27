@@ -23,6 +23,7 @@
 - `brief.md`, `open-questions.md`, `personas.md`, `jtbd.md`
 - `business-requirements.md`, `functional-requirements.md`, `nonfunctional-requirements.md`
 - `use-cases.md`, `spec.md`, `traceability-matrix.md`, `risk-register.md`
+- `plan.json` — декомпозиция задач T-1…T-9 по матрице (собрана оркестратором)
 - `human-oversight-plan.md`, `validation-report.md`, `hallucination-log.md`, `cjm.md`
 - `diagrams/` — 11 `.mmd` + `bpmn-process.bpmn`
 

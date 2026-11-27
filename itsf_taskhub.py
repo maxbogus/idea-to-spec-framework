@@ -337,6 +337,142 @@ def _priority_from_refs(refs: list[str], priorities: dict[str, str]) -> str | No
     return min(found, key=lambda item: int(item[1:]))
 
 
+#: Идентификатор задачи плана: `T-<number>`.
+TASK_ID_RE = re.compile(r"^T-\d+$")
+#: Идентификатор WBS-контейнера: `WBS-1`, `WBS-1.2`.
+WBS_ID_RE = re.compile(r"^WBS-\d+(?:\.\d+)*$")
+
+
+def _positive_number(value: Any) -> float | None:
+    """Вернуть положительное число или ``None`` (bool числом не считается)."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if value > 0 else None
+
+
+def plan_problems(data: object, known_requirements: set[str] | None = None) -> list[str]:
+    """Структурные проблемы `plan.json` — без I/O и без каталога прогона.
+
+    Проверяется только то, что машина может проверить: идентификаторы,
+    ссылочная целостность (`depends_on`, `wbs_ref`, `critical_path`,
+    `requirement_refs`) и корректность оценки, если она указана. Зрелость
+    задачи (owner, story points, наличие оценки, DoR/DoD) — предмет роли и
+    человека, а не гейта формата: план без трудозатрат — законный результат,
+    если оценка осталась допущением (в прогонах v0.3 её не было).
+
+    Args:
+        data: Разобранный JSON плана.
+        known_requirements: Известные `BR/FR/NFR/UC` прогона; ``None`` —
+            кросс-проверка ссылок не выполняется (шаблон, отдельный план).
+
+    Returns:
+        Список проблем; пустой список означает, что план согласован.
+    """
+
+    if not isinstance(data, dict):
+        return ["ожидался объект с ключами tasks и planning"]
+
+    problems: list[str] = []
+    raw_planning = data.get("planning")
+    planning: dict[str, Any] = raw_planning if isinstance(raw_planning, dict) else {}
+    if not planning:
+        problems.append("блок planning обязателен: без WBS задачу некуда положить")
+
+    raw_wbs = planning.get("wbs")
+    wbs_entries: list[Any] = raw_wbs if isinstance(raw_wbs, list) else []
+    if not wbs_entries:
+        problems.append("planning.wbs пуст: WBS строится до декомпозиции задач")
+    wbs_ids: set[str] = set()
+    for index, entry in enumerate(wbs_entries):
+        if not isinstance(entry, dict):
+            problems.append(f"planning.wbs[{index}]: ожидался объект")
+            continue
+        wbs_id = str(entry.get("id") or "").strip()
+        if not WBS_ID_RE.match(wbs_id):
+            problems.append(f"planning.wbs[{index}]: id '{wbs_id}' не в формате WBS-<n>[.<m>]")
+            continue
+        if wbs_id in wbs_ids:
+            problems.append(f"{wbs_id}: дубликат в planning.wbs")
+        wbs_ids.add(wbs_id)
+        if not str(entry.get("name") or "").strip():
+            problems.append(f"{wbs_id}: пустое имя в planning.wbs")
+    for entry in wbs_entries:
+        if not isinstance(entry, dict):
+            continue
+        wbs_id = str(entry.get("id") or "").strip()
+        parent = str(entry.get("parent") or "").strip()
+        if parent and parent not in wbs_ids:
+            problems.append(f"{wbs_id}: parent '{parent}' не объявлен в planning.wbs")
+
+    raw_tasks = data.get("tasks")
+    tasks: list[Any] = raw_tasks if isinstance(raw_tasks, list) else []
+    if not tasks:
+        problems.append("список tasks пуст: план не содержит работы")
+    task_ids: set[str] = set()
+    for index, entry in enumerate(tasks):
+        if not isinstance(entry, dict):
+            problems.append(f"tasks[{index}]: ожидался объект")
+            continue
+        task_id = str(entry.get("id") or "").strip()
+        if not TASK_ID_RE.match(task_id):
+            problems.append(f"tasks[{index}]: id '{task_id}' не в формате T-<n>")
+            continue
+        if task_id in task_ids:
+            problems.append(f"{task_id}: дубликат id в tasks")
+        task_ids.add(task_id)
+        if not str(entry.get("title") or "").strip():
+            problems.append(f"{task_id}: пустой title")
+        if "estimate_hours" in entry and _positive_number(entry.get("estimate_hours")) is None:
+            problems.append(f"{task_id}: estimate_hours должен быть положительным числом")
+        raw_refs = entry.get("requirement_refs")
+        if raw_refs is not None and not isinstance(raw_refs, list):
+            problems.append(f"{task_id}: requirement_refs должен быть списком")
+        refs = [str(ref).strip() for ref in raw_refs] if isinstance(raw_refs, list) else []
+        if known_requirements is not None:
+            unknown_refs = [ref for ref in refs if ref not in known_requirements]
+            if unknown_refs:
+                problems.append(
+                    f"{task_id}: requirement_refs не найдены в артефактах: "
+                    f"{', '.join(unknown_refs)}"
+                )
+        wbs_ref = str(entry.get("wbs_ref") or "").strip()
+        if wbs_ref and wbs_ref not in wbs_ids:
+            problems.append(f"{task_id}: wbs_ref '{wbs_ref}' не объявлен в planning.wbs")
+        raw_deps = entry.get("depends_on")
+        if raw_deps is not None and not isinstance(raw_deps, list):
+            problems.append(f"{task_id}: depends_on должен быть списком")
+        if isinstance(raw_deps, list) and task_id in [str(dep).strip() for dep in raw_deps]:
+            problems.append(f"{task_id}: depends_on ссылается на себя")
+
+    # Зависимость может быть объявлена до самой задачи, поэтому проверяем после.
+    for entry in tasks:
+        if not isinstance(entry, dict):
+            continue
+        task_id = str(entry.get("id") or "").strip()
+        raw_deps = entry.get("depends_on")
+        deps = [str(dep).strip() for dep in raw_deps] if isinstance(raw_deps, list) else []
+        unknown_deps = [dep for dep in deps if dep not in task_ids]
+        if unknown_deps:
+            problems.append(
+                f"{task_id}: depends_on ссылается на задачи вне плана: {', '.join(unknown_deps)}"
+            )
+
+    raw_critical = planning.get("critical_path")
+    if raw_critical is not None and not isinstance(raw_critical, list):
+        problems.append("planning.critical_path должен быть списком id задач")
+    elif isinstance(raw_critical, list):
+        unknown_critical = [
+            str(item).strip() for item in raw_critical if str(item).strip() not in task_ids
+        ]
+        if unknown_critical:
+            problems.append(
+                "planning.critical_path ссылается на задачи вне плана: "
+                + ", ".join(unknown_critical)
+            )
+    return problems
+
+
 def parse_plan(
     plan_path: Path,
     run_id: str,
@@ -353,6 +489,11 @@ def parse_plan(
     if not isinstance(data, dict):
         raise ExportError(f"plan.json должен быть объектом: {plan_path}")
 
+    # Правила те же, что у гейта (`scripts/check_run.py`): экспорт только
+    # предупреждает, блокирует гейт. Одна реализация — дрейфа не будет.
+    found = plan_problems(data, requirement_ids)
+    report.warnings.extend(f"plan.json: {problem}" for problem in found)
+
     raw_planning = data.get("planning")
     planning: dict[str, Any] = raw_planning if isinstance(raw_planning, dict) else {}
     raw_wbs = planning.get("wbs")
@@ -361,11 +502,6 @@ def parse_plan(
     task_entries: list[Any] = raw_tasks if isinstance(raw_tasks, list) else []
     critical_raw = planning.get("critical_path")
     critical = {str(item) for item in critical_raw} if isinstance(critical_raw, list) else set()
-    task_ids = {
-        str(entry.get("id")).strip()
-        for entry in task_entries
-        if isinstance(entry, dict) and entry.get("id")
-    }
 
     nodes: list[Node] = []
     wbs_ids: set[str] = set()
@@ -406,21 +542,9 @@ def parse_plan(
             else []
         )
         known_refs = [ref for ref in refs if ref in requirement_ids]
-        unknown_refs = [ref for ref in refs if ref not in requirement_ids]
-        if unknown_refs:
-            report.warnings.append(
-                f"{raw_id}: requirement_refs не найдены в артефактах: {', '.join(unknown_refs)}"
-            )
         deps_raw = entry.get("depends_on")
         deps = [str(item).strip() for item in deps_raw] if isinstance(deps_raw, list) else []
-        unknown_deps = [item for item in deps if item not in task_ids]
-        if unknown_deps:
-            report.warnings.append(
-                f"{raw_id}: depends_on ссылается на задачи вне плана: {', '.join(unknown_deps)}"
-            )
         wbs_ref = str(entry.get("wbs_ref") or "").strip()
-        if wbs_ref and wbs_ref not in wbs_ids:
-            report.warnings.append(f"{raw_id}: wbs_ref '{wbs_ref}' не объявлен в planning.wbs")
         dod_raw = entry.get("dod")
         dod = [str(item) for item in dod_raw] if isinstance(dod_raw, list) else []
         estimate = entry.get("estimate_hours")

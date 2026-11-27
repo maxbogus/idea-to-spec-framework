@@ -1,0 +1,66 @@
+{
+  "schema_version": "1",
+  "tasks": [
+    {
+      "id": "T-1",
+      "wbs_ref": "WBS-1.1",
+      "requirement_refs": ["FR-1", "BR-1"],
+      "title": "API создания заметки",
+      "estimate_hours": 16,
+      "story_points": 5,
+      "depends_on": [],
+      "is_critical_path": true,
+      "buffer_percent": 20,
+      "owner": "backend",
+      "status": "todo",
+      "dor": {"passed": true, "missing": []},
+      "dod": ["POST /notes отвечает 201", "unit + contract tests", "code review"]
+    },
+    {
+      "id": "T-2",
+      "wbs_ref": "WBS-1.1",
+      "requirement_refs": ["FR-2"],
+      "title": "Список заметок в клиенте",
+      "estimate_hours": 8,
+      "story_points": 3,
+      "depends_on": ["T-1"],
+      "is_critical_path": true,
+      "buffer_percent": 10,
+      "owner": "frontend",
+      "status": "todo",
+      "dor": {"passed": true, "missing": []},
+      "dod": ["список грузится из API", "e2e-сценарий"]
+    },
+    {
+      "id": "T-3",
+      "wbs_ref": "WBS-1.2",
+      "requirement_refs": ["NFR-1"],
+      "title": "Нагрузочный профиль API",
+      "estimate_hours": 12,
+      "story_points": 5,
+      "depends_on": ["T-1"],
+      "is_critical_path": false,
+      "buffer_percent": 20,
+      "owner": "qa",
+      "status": "todo",
+      "dor": {"passed": false, "missing": ["нет baseline latency"]},
+      "dod": ["p95 ≤ 300 мс на 100 RPS", "отчёт с профилем"]
+    }
+  ],
+  "risks": [
+    {"id": "R-1", "description": "Платёжный провайдер не выбран", "likelihood": "med", "impact": "high", "owner": "pm"}
+  ],
+  "roadmap": ["M1: API заметок", "M2: клиент и нагрузочный профиль"],
+  "review_points": ["после T-1: пересмотр оценки T-3"],
+  "open_questions": ["кто владелец NFR-1 на проде"],
+  "planning": {
+    "wbs": [
+      {"id": "WBS-1", "name": "Заметки", "level": 1, "parent": null},
+      {"id": "WBS-1.1", "name": "Ядро заметок", "level": 2, "parent": "WBS-1"},
+      {"id": "WBS-1.2", "name": "Качество", "level": 2, "parent": "WBS-1"}
+    ],
+    "critical_path": ["T-1", "T-2"],
+    "total_buffer_hours": 8.8,
+    "agile_metrics": {"velocity_target": 30, "cycle_time_target_days": 5}
+  }
+}
