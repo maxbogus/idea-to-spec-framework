@@ -407,6 +407,10 @@ def _priority_from_refs(refs: list[str], priorities: dict[str, str]) -> str | No
 TASK_ID_RE = re.compile(r"^T-\d+$")
 #: Идентификатор WBS-контейнера: `WBS-1`, `WBS-1.2`.
 WBS_ID_RE = re.compile(r"^WBS-\d+(?:\.\d+)*$")
+#: Кросс-прогонная предпосылка: полный id узла другого прогона
+#: (`itsf:<run-id>:<node-id>`). Такая ссылка не проверяется на принадлежность
+#: плану — она по определению живёт в другом прогоне; см. `prerequisites`.
+PREREQUISITE_RE = re.compile(r"^itsf:[^:\s]+:[A-Za-z]+-\d+$")
 
 
 def _positive_number(value: Any) -> float | None:
@@ -422,10 +426,16 @@ def plan_problems(data: object, known_requirements: set[str] | None = None) -> l
 
     Проверяется только то, что машина может проверить: идентификаторы,
     ссылочная целостность (`depends_on`, `wbs_ref`, `critical_path`,
-    `requirement_refs`) и корректность оценки, если она указана. Зрелость
-    задачи (owner, story points, наличие оценки, DoR/DoD) — предмет роли и
-    человека, а не гейта формата: план без трудозатрат — законный результат,
-    если оценка осталась допущением (в прогонах v0.3 её не было).
+    `requirement_refs`, `prerequisites`) и корректность оценки, если она
+    указана. Зрелость задачи (owner, story points, наличие оценки, DoR/DoD) —
+    предмет роли и человека, а не гейта формата: план без трудозатрат —
+    законный результат, если оценка осталась допущением (в прогонах v0.3 её
+    не было).
+
+    `depends_on` — строго внутриплановые ссылки. Кросс-прогонная зависимость
+    объявляется в `prerequisites` полным id (`itsf:<run>:<id>`): она не
+    участвует в проверке «задача вне плана», иначе инкрементальный прогон
+    не смог бы опереться на уже принятый план.
 
     Args:
         data: Разобранный JSON плана.
@@ -510,6 +520,22 @@ def plan_problems(data: object, known_requirements: set[str] | None = None) -> l
             problems.append(f"{task_id}: depends_on должен быть списком")
         if isinstance(raw_deps, list) and task_id in [str(dep).strip() for dep in raw_deps]:
             problems.append(f"{task_id}: depends_on ссылается на себя")
+        raw_prereqs = entry.get("prerequisites")
+        if raw_prereqs is not None and not isinstance(raw_prereqs, list):
+            problems.append(f"{task_id}: prerequisites должен быть списком")
+        if isinstance(raw_prereqs, list):
+            seen_prereqs: set[str] = set()
+            for raw_prereq in raw_prereqs:
+                prereq = str(raw_prereq).strip()
+                if not PREREQUISITE_RE.match(prereq):
+                    problems.append(
+                        f"{task_id}: prerequisites '{prereq}' не в формате "
+                        "itsf:<run>:<id>"
+                    )
+                    continue
+                if prereq in seen_prereqs:
+                    problems.append(f"{task_id}: prerequisites дубликат '{prereq}'")
+                seen_prereqs.add(prereq)
 
     # Зависимость может быть объявлена до самой задачи, поэтому проверяем после.
     for entry in tasks:
@@ -624,6 +650,17 @@ def parse_plan(
         for key in ("wbs_ref", "story_points", "buffer_percent", "owner", "dor"):
             if entry.get(key) is not None:
                 meta[key] = entry[key]
+        #: Кросс-прогонные предпосылки уходят в `meta` как есть: импортёр
+        #: резолвит их по `meta.external_id` узлов других прогонов проекта.
+        prereqs_raw = entry.get("prerequisites")
+        if isinstance(prereqs_raw, list):
+            prereqs = [
+                str(item).strip()
+                for item in prereqs_raw
+                if PREREQUISITE_RE.match(str(item).strip())
+            ]
+            if prereqs:
+                meta["prerequisites"] = prereqs
         if entry.get("is_critical_path") or raw_id in critical:
             meta["is_critical_path"] = True
         if dod:

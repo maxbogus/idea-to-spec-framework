@@ -236,6 +236,42 @@ def test_plan_problems_reports_dangling_dependency() -> None:
     assert any("T-9" in problem for problem in plan_problems(plan))
 
 
+def test_plan_problems_accepts_cross_run_prerequisites() -> None:
+    """Кросс-прогонная предпосылка — законная ссылка, а не «вне плана».
+
+    Инкрементальный прогон опирается на уже принятый план, поэтому
+    `depends_on` остаётся внутриплановым, а внешняя связь объявляется
+    полным id в `prerequisites`.
+    """
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][1]["prerequisites"] = ["itsf:auto-001:T-4", "itsf:auto-001:T-3"]
+
+    assert plan_problems(plan) == []
+
+
+def test_plan_problems_rejects_unqualified_prerequisite() -> None:
+    """Голый id в `prerequisites` — ошибка: резолвить его нечем."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][1]["prerequisites"] = ["T-1"]
+
+    problems = plan_problems(plan)
+
+    assert any("T-2" in problem and "prerequisites" in problem for problem in problems)
+
+
+def test_plan_problems_rejects_duplicate_prerequisite() -> None:
+    """Дубликат предпосылки — шум в графе, а не две связи."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][1]["prerequisites"] = ["itsf:auto-001:T-4", "itsf:auto-001:T-4"]
+
+    problems = plan_problems(plan)
+
+    assert any("дубликат" in problem for problem in problems)
+
+
 def test_plan_problems_reports_empty_plan() -> None:
     """Пустой план — не «нет работы», а незаполненный артефакт."""
 
@@ -255,6 +291,23 @@ def test_export_writes_supersedes_meta(tmp_path: Path) -> None:
     assert report.supersedes == ["auto-009"]
     for name in ("FR-1.md", "T-1.md", "WBS-1.md"):
         assert _frontmatter(dest / name)["meta"]["supersedes"] == ["auto-009"]
+
+
+def test_export_writes_prerequisite_meta(tmp_path: Path) -> None:
+    """Кросс-прогонные предпосылки доезжают до frontmatter в полном виде.
+
+    Префикс текущего прогона к ним не приклеивается: иначе импортёр искал бы
+    узел в своём же прогоне и никогда его не находил.
+    """
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][1]["prerequisites"] = ["itsf:auto-001:T-4"]
+    run = _run_copy(tmp_path, plan)
+    dest = tmp_path / "dest"
+
+    export_taskhub(run, dest=dest, run_id="auto-009-b")
+
+    assert _frontmatter(dest / "T-2.md")["meta"]["prerequisites"] == ["itsf:auto-001:T-4"]
 
 
 def test_export_warns_when_dest_holds_another_run(tmp_path: Path) -> None:
