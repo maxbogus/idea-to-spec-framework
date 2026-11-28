@@ -304,6 +304,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     taskhub.add_argument("--dry-run", action="store_true", help="ничего не писать")
     taskhub.add_argument(
+        "--reset-status",
+        action="store_true",
+        help="сбросить статус и workflow-мету по плану (по умолчанию берутся из файла)",
+    )
+    taskhub.add_argument(
         "--format",
         dest="output_format",
         choices=("md", "json", "ai-tasks"),
@@ -343,6 +348,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 plan=Path(args.plan) if args.plan else None,
                 run_id=args.run_id,
                 supersedes=tuple(args.supersedes or ()),
+                reset_status=bool(args.reset_status),
                 dry_run=bool(args.dry_run),
                 output_format=args.output_format,
             )

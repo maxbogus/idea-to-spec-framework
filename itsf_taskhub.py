@@ -38,7 +38,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +92,8 @@ class ExportReport:
     requirements: int = 0
     tasks: int = 0
     containers: int = 0
+    #: Сколько статусов взято из существующих файлов, а не из плана.
+    statuses_preserved: int = 0
     files: list[str] = field(default_factory=list)
     #: Прогоны, которые этот экспорт объявляет вытесненными (`meta.supersedes`).
     supersedes: list[str] = field(default_factory=list)
@@ -107,6 +109,7 @@ class ExportReport:
             "requirements": self.requirements,
             "tasks": self.tasks,
             "containers": self.containers,
+            "statuses_preserved": self.statuses_preserved,
             "notes": self.notes,
             "files": self.files,
             "supersedes": self.supersedes,
@@ -145,13 +148,113 @@ def _inline_list(values: list[Any]) -> str:
     return "[" + ", ".join(_scalar(value) for value in values) + "]"
 
 
+#: `meta`-ключи, которыми владеет трекер, а не план. Повторный экспорт
+#: перегенерирует артефакт, но workflow-состояние — не его: иначе рутинный
+#: экспорт «оживляет» архив и сбрасывает приоритизацию (урок jobpilot M29).
+PRESERVED_META_KEYS = ("rice", "legacy_external_id", "status_applied_at")
+
+
+@dataclass(frozen=True)
+class VerbatimMeta:
+    """Значение `meta`, сохранённое как есть: скаляр или вложенные YAML-строки.
+
+    Экспортёр пишет frontmatter только stdlib-средствами, поэтому разбирать
+    YAML целиком он не умеет и не должен. Сохранённое значение переносится
+    дословно, без потери форматирования.
+    """
+
+    value: str | None = None
+    lines: tuple[str, ...] = ()
+
+
+def _frontmatter_lines(text: str) -> list[str]:
+    """Вернуть строки frontmatter экспортированного узла (пусто, если его нет)."""
+
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return []
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            return lines[1:index]
+    return []
+
+
+def _status_line(block: list[str]) -> str | None:
+    """Прочитать `status:` из frontmatter (значение без кавычек)."""
+
+    for line in block:
+        if line.startswith("status:"):
+            raw = line.split(":", 1)[1].strip().strip('"').strip()
+            return raw or None
+    return None
+
+
+def _meta_blocks(block: list[str]) -> dict[str, list[str]]:
+    """Разбить `meta:` на ключи и их строки (с отступом на уровень меньше)."""
+
+    children: dict[str, list[str]] = {}
+    inside = False
+    key: str | None = None
+    for line in block:
+        if not inside:
+            inside = line.rstrip() == "meta:"
+            continue
+        if not line.startswith("  "):
+            break
+        inner = line[2:]
+        if inner and not inner.startswith(" "):
+            key = inner.split(":", 1)[0].strip()
+            children[key] = [inner]
+        elif key is not None:
+            children[key].append(inner)
+    return children
+
+
+def _preserved_state(path: Path) -> tuple[str | None, dict[str, VerbatimMeta]]:
+    """Прочитать workflow-часть существующего узла: статус и мета-ключи."""
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None, {}
+    block = _frontmatter_lines(text)
+    preserved: dict[str, VerbatimMeta] = {}
+    for key, lines in _meta_blocks(block).items():
+        if key not in PRESERVED_META_KEYS or not lines:
+            continue
+        head = lines[0].split(":", 1)[1].strip()
+        preserved[key] = (
+            VerbatimMeta(value=head)
+            if len(lines) == 1 and head
+            else VerbatimMeta(lines=tuple(lines[1:]))
+        )
+    return _status_line(block), preserved
+
+
+def _with_preserved_state(node: Node, path: Path) -> Node:
+    """Вернуть узел с workflow-состоянием, которое уже лежит в файле."""
+
+    status, preserved = _preserved_state(path)
+    if status is None and not preserved:
+        return node
+    meta = dict(node.meta)
+    meta.update(preserved)
+    return replace(node, status=status or node.status, meta=meta)
+
+
 def _yaml_lines(data: dict[str, Any], indent: int = 0) -> list[str]:
     """Render a small mapping as YAML lines (nested dicts, inline lists)."""
 
     prefix = "  " * indent
     lines: list[str] = []
     for key, value in data.items():
-        if isinstance(value, dict):
+        if isinstance(value, VerbatimMeta):
+            if value.value is not None:
+                lines.append(f"{prefix}{key}: {value.value}")
+            else:
+                lines.append(f"{prefix}{key}:")
+                lines.extend(f"{prefix}  {line}" for line in value.lines)
+        elif isinstance(value, dict):
             lines.append(f"{prefix}{key}:")
             lines.extend(_yaml_lines(value, indent + 1))
         elif isinstance(value, list):
@@ -520,6 +623,16 @@ def plan_problems(data: object, known_requirements: set[str] | None = None) -> l
             problems.append(f"{task_id}: depends_on должен быть списком")
         if isinstance(raw_deps, list) and task_id in [str(dep).strip() for dep in raw_deps]:
             problems.append(f"{task_id}: depends_on ссылается на себя")
+        rice = entry.get("rice")
+        if rice is not None:
+            if not isinstance(rice, dict):
+                problems.append(f"{task_id}: rice должен быть объектом R/I/C")
+            else:
+                for rice_key in ("R", "I", "C"):
+                    if _positive_number(rice.get(rice_key)) is None:
+                        problems.append(
+                            f"{task_id}: rice.{rice_key} должен быть положительным числом"
+                        )
         raw_prereqs = entry.get("prerequisites")
         if raw_prereqs is not None and not isinstance(raw_prereqs, list):
             problems.append(f"{task_id}: prerequisites должен быть списком")
@@ -647,7 +760,7 @@ def parse_plan(
             "document_refs": ["plan"],
             "run_id": run_id,
         }
-        for key in ("wbs_ref", "story_points", "buffer_percent", "owner", "dor"):
+        for key in ("wbs_ref", "story_points", "buffer_percent", "owner", "dor", "rice"):
             if entry.get(key) is not None:
                 meta[key] = entry[key]
         #: Кросс-прогонные предпосылки уходят в `meta` как есть: импортёр
@@ -1121,6 +1234,39 @@ def render_node(node: Node, run_id: str) -> str:
     return "\n".join(lines)
 
 
+def _jsonl_note_id(line: str) -> str | None:
+    """Вернуть `id` записи JSONL (None, если строку не разобрать)."""
+
+    try:
+        data = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    value = data.get("id")
+    return str(value) if value else None
+
+
+def _merge_note_lines(path: Path, rendered: list[str]) -> list[str]:
+    """Сохранить записи, которых нет в плане (ADR и находки пишет человек).
+
+    Экспортёр умеет перегенерировать только то, что выводит из артефактов
+    прогона (вопросы, риски, вердикт валидации). Остальные записи в файле
+    добавлены руками — рутинный экспорт не имеет права их удалять.
+    """
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return rendered
+    known = {_jsonl_note_id(line) for line in rendered}
+    kept = [
+        line for line in text.splitlines() if line.strip() and _jsonl_note_id(line) not in known
+    ]
+    merged = [*kept, *rendered]
+    return sorted(merged, key=lambda line: (_jsonl_note_id(line) or "", line))
+
+
 def export_taskhub(
     run: Path,
     *,
@@ -1128,6 +1274,7 @@ def export_taskhub(
     plan: Path | None = None,
     run_id: str | None = None,
     supersedes: Sequence[str] = (),
+    reset_status: bool = False,
     dry_run: bool = False,
     output_format: str = "md",
 ) -> ExportReport:
@@ -1142,6 +1289,10 @@ def export_taskhub(
         supersedes: Прогоны, которые этот экспорт вытесняет. Намерение
             записывается в ``meta.supersedes`` каждого узла: импортёр TaskHub
             архивирует указанные прогоны, а не угадывает по ``run_id``.
+        reset_status: Сбросить статус и workflow-мету (`rice`,
+            `legacy_external_id`) по плану. По умолчанию они берутся из
+            существующего файла: экспорт перегенерирует артефакт, но не
+            отменяет архив и не сбрасывает приоритизацию трекера.
         dry_run: Ничего не писать, только вернуть отчёт.
         output_format: ``md`` — контракт `docs/backlog` (frontmatter, по файлу на
             узел), ``json`` — один `taskhub.json` для внешнего импортёра,
@@ -1228,7 +1379,13 @@ def export_taskhub(
         name = _file_name(_raw_id(node.external_id))
         report.files.append(name)
         if not dry_run:
-            (target / name).write_text(render_node(node, resolved), encoding="utf-8")
+            path = target / name
+            if not reset_status:
+                planned_status = node.status
+                node = _with_preserved_state(node, path)
+                if node.status != planned_status:
+                    report.statuses_preserved += 1
+            path.write_text(render_node(node, resolved), encoding="utf-8")
 
     for kind, filename in NOTE_FILES.items():
         records = [record for record in notes if record.kind == kind]
@@ -1239,6 +1396,8 @@ def export_taskhub(
         if not dry_run:
             notes_dir = target / "notes"
             notes_dir.mkdir(parents=True, exist_ok=True)
-            body = "\n".join(render_note(record) for record in records)
-            (notes_dir / filename).write_text(body + "\n", encoding="utf-8")
+            path = notes_dir / filename
+            rendered = [render_note(record) for record in records]
+            lines = _merge_note_lines(path, rendered)
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return report

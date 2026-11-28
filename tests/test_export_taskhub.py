@@ -599,3 +599,109 @@ def test_unknown_format_is_rejected(tmp_path: Path) -> None:
     """Опечатка в формате — ошибка, а не тихий md."""
     with pytest.raises(ExportError):
         export_taskhub(RUN, dest=tmp_path / "dest", output_format="yaml")
+
+
+def _set_tracker_state(path: Path, status: str, rice: dict[str, Any] | None = None) -> None:
+    """Сымитировать трекер: он двигает статус и может добавить приоритизацию."""
+
+    text = path.read_text(encoding="utf-8")
+    _, block, body = text.split("---", 2)
+    front = yaml.safe_load(block)
+    front["status"] = status
+    if rice is not None:
+        front.setdefault("meta", {})["rice"] = rice
+    rendered = yaml.safe_dump(front, allow_unicode=True, sort_keys=False)
+    path.write_text(f"---\n{rendered}---\n{body}", encoding="utf-8")
+
+
+def test_reexport_keeps_tracker_status_and_rice(tmp_path: Path) -> None:
+    """Экспорт перегенерирует артефакт, но не отменяет архив трекера (M29).
+
+    Без этого рутинный `taskhub-export` возвращал бы `backlog` закрытым задачам
+    и сбрасывал бы приоритизацию, которую человек выставил в TaskHub.
+    """
+
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+    export_taskhub(run, dest=dest, run_id="auto-009")
+    _set_tracker_state(dest / "T-1.md", "archived", {"R": 2, "I": 3, "C": 0.8})
+
+    report = export_taskhub(run, dest=dest, run_id="auto-009")
+
+    front = _frontmatter(dest / "T-1.md")
+    assert front["status"] == "archived"
+    assert front["meta"]["rice"] == {"R": 2, "I": 3, "C": 0.8}
+    assert report.statuses_preserved == 1
+    # План не менялся: содержимое остаётся перегенерированным.
+    assert front["meta"]["story_points"] == 5
+
+
+def test_reset_status_restores_the_plan(tmp_path: Path) -> None:
+    """`--reset-status` — осознанная полная регенерация, а не поведение по умолчанию."""
+
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+    export_taskhub(run, dest=dest, run_id="auto-009")
+    _set_tracker_state(dest / "T-1.md", "archived", {"R": 2, "I": 3, "C": 0.8})
+
+    report = export_taskhub(run, dest=dest, run_id="auto-009", reset_status=True)
+
+    front = _frontmatter(dest / "T-1.md")
+    assert front["status"] == "backlog"
+    assert "rice" not in front["meta"]
+    assert report.statuses_preserved == 0
+
+
+def test_rice_from_plan_reaches_meta(tmp_path: Path) -> None:
+    """RICE из плана доезжает до `meta.rice`: без него гейт `ready` непроходим."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][0]["rice"] = {"R": 2, "I": 3, "C": 0.8, "score": 1.2}
+    run = _run_copy(tmp_path, plan)
+    dest = tmp_path / "dest"
+
+    export_taskhub(run, dest=dest, run_id="auto-009")
+
+    assert _frontmatter(dest / "T-1.md")["meta"]["rice"] == {
+        "R": 2,
+        "I": 3,
+        "C": 0.8,
+        "score": 1.2,
+    }
+
+
+def test_plan_problems_rejects_incomplete_rice() -> None:
+    """Половина RICE — ошибка плана: иначе гейт `ready` упадёт уже на импорте."""
+
+    plan = json.loads(json.dumps(PLAN))
+    plan["tasks"][0]["rice"] = {"R": 2, "I": 0, "C": 0.8}
+
+    problems = plan_problems(plan)
+
+    assert any("rice.I" in problem for problem in problems)
+
+
+def test_reexport_keeps_hand_written_notes(tmp_path: Path) -> None:
+    """ADR, дописанные человеком, не исчезают при повторном экспорте.
+
+    Экспортёр выводит заметки только из артефактов прогона; всё остальное в
+    `notes/*.jsonl` написано руками и должно пережить рутинный экспорт.
+    """
+
+    run = _run_copy(tmp_path, PLAN)
+    # Заметки выводятся из артефактов прогона: риски дают `findings.jsonl`.
+    shutil.copy2(RUN / "risk-register.md", run / "risk-register.md")
+    dest = tmp_path / "dest"
+    export_taskhub(run, dest=dest, run_id="auto-009")
+    notes_file = dest / "notes" / "findings.jsonl"
+    before = [json.loads(line) for line in notes_file.read_text(encoding="utf-8").splitlines()]
+    extra = {"id": "itsf:auto-009:ADR-99", "title": "ADR-99: ручное решение", "decision": "kept"}
+    with notes_file.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(extra, ensure_ascii=False) + "\n")
+
+    export_taskhub(run, dest=dest, run_id="auto-009")
+
+    after = [json.loads(line) for line in notes_file.read_text(encoding="utf-8").splitlines()]
+    ids = [record["id"] for record in after]
+    assert "itsf:auto-009:ADR-99" in ids
+    assert all(record["id"] in ids for record in before)
