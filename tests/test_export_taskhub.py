@@ -353,3 +353,149 @@ def test_nfr_parent_follows_an_explicit_source(tmp_path: Path) -> None:
 
     assert _frontmatter(dest / "NFR-1.md")["parent"] == "itsf:auto-009:BR-1"
     assert "parent" not in _frontmatter(dest / "NFR-2.md")
+
+
+QUESTIONS = """# Открытые вопросы
+
+| ID | Вопрос | Почему блокирует | Кто отвечает | Статус | Источник ответа | Что обновлено |
+|---|---|---|---|---|---|---|
+| Q-1 | Кто целевой пользователь? | От него зависят персоны | Заказчик | открыт |  |  |
+| Q-2 | Контур B2C? | Меняет интеграции и платежи | Заказчик | закрыт | ответ заказчика | T-1, BR-1 |
+| Q-3 | Срок хранения данных? | Юридический риск | Юрист | допущение: 1 год |  |  |
+"""
+
+RISKS = """# Risk Register
+
+| ID | Риск | Likelihood | Impact | Risk | Владелец | Мера контроля |
+|---|---|---|---|---|---|---|
+| R-1 | Утечка персональных данных | high | high | high | Юрист | аудит до запуска |
+| R-2 | Сроки не выдержаны | med | med | med | PM | буфер 20% |
+"""
+
+VALIDATION = """# Validation Report
+
+## Итог
+
+- Всего утверждений: 5
+- Подтверждено: **2**
+- Допущения: **2**
+- Нет данных: **1**
+
+## Следующий шаг для человека
+
+1. Проверить обработку персональных данных.
+"""
+
+
+def _notes(dest: Path) -> dict[str, list[dict[str, Any]]]:
+    notes: dict[str, list[dict[str, Any]]] = {}
+    for kind, name in itsf_taskhub.NOTE_FILES.items():
+        path = dest / "notes" / name
+        if not path.is_file():
+            continue
+        notes[kind] = [
+            json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line
+        ]
+    return notes
+
+
+def test_questions_and_risks_become_notes(tmp_path: Path) -> None:
+    """Вопрос → заметка по статусу, риск → находка; связи ведут на узлы прогона."""
+    run = _run_copy(tmp_path, PLAN)
+    (run / "open-questions.md").write_text(QUESTIONS, encoding="utf-8")
+    (run / "risk-register.md").write_text(RISKS, encoding="utf-8")
+    dest = tmp_path / "dest"
+
+    report = export_taskhub(run, dest=dest)
+
+    assert report.notes == {"decision": 1, "insight": 3, "blocker": 1}
+    notes = _notes(dest)
+
+    blocked = notes["blocker"][0]
+    assert blocked["id"] == "itsf:auto-009:Q-1"
+    assert blocked["status"] == "открыт"
+    assert "персоны" in blocked["reason"]
+
+    closed = next(note for note in notes["decision"] if note["id"] == "itsf:auto-009:Q-2")
+    assert closed["tickets"] == ["itsf:auto-009:T-1", "itsf:auto-009:BR-1"]
+    assert "ответ заказчика" in closed["decision"]
+
+    assumption = next(note for note in notes["insight"] if note["id"] == "itsf:auto-009:Q-3")
+    assert "Допущение" in assumption["note"]
+
+    risk = next(note for note in notes["insight"] if note["id"] == "itsf:auto-009:R-1")
+    assert risk["status"] == "high"
+    assert "владелец: Юрист" in risk["reason"]
+
+
+def test_validation_verdict_becomes_a_decision(tmp_path: Path) -> None:
+    """Вердикт валидации — заметка с числами из артефакта, а не с оценкой модели."""
+    run = _run_copy(tmp_path)
+    (run / "validation-report.md").write_text(VALIDATION, encoding="utf-8")
+    dest = tmp_path / "dest"
+
+    export_taskhub(run, dest=dest)
+
+    verdict = next(
+        note for note in _notes(dest)["decision"] if note["id"] == "itsf:auto-009:validation"
+    )
+    assert verdict["status"] == "needs_review"
+    assert "подтверждено 2" in verdict["title"]
+    assert "без данных 1" in verdict["title"]
+    assert "Проверить обработку" in verdict["note"]
+
+
+def test_closed_question_keeps_the_answer_from_the_status(tmp_path: Path) -> None:
+    """В chat-прогонах ответ записан прямо в статусе — он не должен потеряться."""
+    run = _run_copy(tmp_path)
+    (run / "open-questions.md").write_text(
+        "# Открытые вопросы\n\n"
+        "| ID | Вопрос | Почему блокирует | Кто отвечает | Статус |\n"
+        "|---|---|---|---|---|\n"
+        "| Q-1 | Какой контур? | Меняет платежи | Заказчик | закрыт: B2C, только клиенты |\n",
+        encoding="utf-8",
+    )
+    dest = tmp_path / "dest"
+
+    export_taskhub(run, dest=dest)
+
+    note = _notes(dest)["decision"][0]
+    assert note["id"] == "itsf:auto-009:Q-1"
+    assert "B2C" in note["decision"]
+
+
+def test_validation_without_summary_is_reported(tmp_path: Path) -> None:
+    """Артефакт без «Итога» — дефект, а не «вердикта нет»."""
+    run = _run_copy(tmp_path)
+    (run / "validation-report.md").write_text("# Validation Report\n\nБез итога.\n", encoding="utf-8")
+
+    report = export_taskhub(run, dest=tmp_path / "dest")
+
+    assert any("Итог" in warning for warning in report.warnings)
+
+
+def test_dry_run_counts_notes_without_writing_them(tmp_path: Path) -> None:
+    """`--dry-run` показывает, что будет записано, и ничего не создаёт."""
+    run = _run_copy(tmp_path)
+    (run / "open-questions.md").write_text(QUESTIONS, encoding="utf-8")
+
+    report = export_taskhub(run, dest=tmp_path / "dest", dry_run=True)
+
+    assert report.notes["blocker"] == 1
+    assert not (tmp_path / "dest" / "notes").exists()
+
+
+def test_notes_are_deterministic(tmp_path: Path) -> None:
+    """Заметки попадают в git: повторный экспорт не должен давать дифф."""
+    run = _run_copy(tmp_path, PLAN)
+    (run / "open-questions.md").write_text(QUESTIONS, encoding="utf-8")
+    (run / "risk-register.md").write_text(RISKS, encoding="utf-8")
+    (run / "validation-report.md").write_text(VALIDATION, encoding="utf-8")
+
+    export_taskhub(run, dest=tmp_path / "first")
+    export_taskhub(run, dest=tmp_path / "second")
+
+    for name in itsf_taskhub.NOTE_FILES.values():
+        first = (tmp_path / "first" / "notes" / name).read_bytes()
+        second = (tmp_path / "second" / "notes" / name).read_bytes()
+        assert first == second

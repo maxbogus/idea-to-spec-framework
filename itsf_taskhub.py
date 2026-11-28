@@ -8,8 +8,12 @@
 
 - требования (`BR/FR/NFR/UC`) — узлы `type: requirement`, не работа;
 - `T-*` из `plan.json` — `type: task`, WBS — `type: epic`;
+- `meta.document_refs` называет артефакт-источник слагом (задача и WBS — `plan`):
+  содержимое остаётся в файле прогона, TaskHub хранит ссылку;
 - id префиксуются прогоном: `itsf:<run-id>:<ID>`, иначе `T-1` двух прогонов
   склеятся при импорте;
+- заметки прогона (вопросы `Q-*`, риски `R-*`, вердикт валидации) пишутся в
+  `notes/*.jsonl`, а не узлами: они не должны попадать в очереди и метрики;
 - вывод детерминирован (узлы сортируются, в файлах нет абсолютных путей);
 - только stdlib: пакет фреймворка не тянет зависимостей.
 
@@ -91,6 +95,8 @@ class ExportReport:
     files: list[str] = field(default_factory=list)
     #: Прогоны, которые этот экспорт объявляет вытесненными (`meta.supersedes`).
     supersedes: list[str] = field(default_factory=list)
+    #: Заметки по видам: `decision`, `insight`, `blocker`.
+    notes: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -101,10 +107,27 @@ class ExportReport:
             "requirements": self.requirements,
             "tasks": self.tasks,
             "containers": self.containers,
+            "notes": self.notes,
             "files": self.files,
             "supersedes": self.supersedes,
             "warnings": self.warnings,
         }
+
+
+@dataclass
+class NoteRecord:
+    """Заметка TaskHub: открытый вопрос, риск или вердикт валидации.
+
+    Заметка — не узел графа: она не попадает в очереди, метрики и EVM. Формат
+    записи — контракт `taskhub.services.note_importer.parse_jsonl`: стабильный
+    `id` (иначе повторный импорт плодит дубли), плюс поля, которые импортёр
+    умеет рендерить в текст.
+    """
+
+    external_id: str
+    kind: str
+    title: str
+    fields: dict[str, Any] = field(default_factory=dict)
 
 
 def _scalar(value: Any) -> str:
@@ -624,8 +647,285 @@ def parse_plan(
     return nodes
 
 
+# ------------------------------------------------------------------- notes
+#: Файл заметок на вид. Имя файла — часть контракта: `note_importer._kind_for_name`
+#: выводит вид из имени (`decisions` → decision, `findings` → insight), а для
+#: `blockers` вид задаётся в `sources.yaml` явно.
+NOTE_FILES: dict[str, str] = {
+    "decision": "decisions.jsonl",
+    "insight": "findings.jsonl",
+    "blocker": "blockers.jsonl",
+}
+
+QUESTION_ID_RE = re.compile(r"^Q-\d+$")
+RISK_ID_RE = re.compile(r"^R-\d+$")
+#: Ссылка на узел прогона: задача или требование. AC узлами не экспортируются.
+NODE_REF_RE = re.compile(r"\b(?:T|BR|FR|NFR|UC)-\d+\b")
+MAX_NOTE_FIELD = 1000
+
+
+def _note_id(run_id: str, raw_id: str) -> str:
+    return f"itsf:{run_id}:{raw_id}"
+
+
+def _row_id(row: Sequence[str], pattern: re.Pattern[str]) -> str | None:
+    """Идентификатор строки ищется в ячейках, а не в шапке.
+
+    Шапки реестров разные (`#`, `ID`, `№`), а сам идентификатор — всегда
+    значение вида `Q-1`, поэтому надёжнее искать его в строке.
+    """
+    for cell in row:
+        if pattern.match(cell.strip()):
+            return cell.strip()
+    return None
+
+
+def _node_refs(texts: Sequence[str], run_id: str) -> list[str]:
+    """Узлы прогона, упомянутые в строке: так заметка находит свою задачу."""
+    found: list[str] = []
+    for text in texts:
+        for match in NODE_REF_RE.finditer(text):
+            node = _node_id(run_id, match.group(0))
+            if node not in found:
+                found.append(node)
+    return found
+
+
+def _bucket_for_status(status: str) -> str:
+    """Статус вопроса → вид заметки.
+
+    Закрытый вопрос — это решение (его больше не переспрашивают), допущение —
+    находка (временный ответ), всё остальное (включая «открыт») — блокер.
+    """
+    normalized = _norm(status)
+    if normalized.startswith("закрыт"):
+        return "decision"
+    if "допущен" in normalized:
+        return "insight"
+    return "blocker"
+
+
+def parse_questions(run_dir: Path, run_id: str, report: ExportReport) -> list[NoteRecord]:
+    """Открытые вопросы ``Q-*`` → заметки прогона."""
+
+    path = run_dir / "open-questions.md"
+    if not path.is_file():
+        return []
+    records: list[NoteRecord] = []
+    for header, rows in _tables(path.read_text(encoding="utf-8")):
+        question_at = _column(header, ("вопрос", "question"))
+        status_at = _column(header, ("статус", "status"))
+        why_at = _column(header, ("почему", "why"))
+        owner_at = _column(header, ("кто", "owner", "ответственный"))
+        topic_at = _column(header, ("тема", "topic"))
+        answer_at = _column(header, ("источникответа", "источник"))
+        updated_at = _column(header, ("чтообновлено", "обновлено"))
+        assumption_at = _column(header, ("принятое",))
+        for row in rows:
+            raw_id = _row_id(row, QUESTION_ID_RE)
+            if raw_id is None:
+                continue
+            question = _cell(row, question_at)
+            topic = _cell(row, topic_at)
+            reason = _cell(row, why_at)
+            updated = _cell(row, updated_at)
+            assumption = _cell(row, assumption_at)
+            status = _cell(row, status_at) or "не указан"
+            bucket = _bucket_for_status(status)
+            fields: dict[str, Any] = {"context": question[:MAX_NOTE_FIELD], "status": status}
+            if reason:
+                fields["reason"] = reason[:MAX_NOTE_FIELD]
+            owner = _cell(row, owner_at)
+            if owner:
+                fields["owner"] = owner[:MAX_NOTE_FIELD]
+            answer = _cell(row, answer_at)
+            if answer or updated:
+                fields["decision"] = (
+                    f"Источник ответа: {answer or '—'}; обновлено: {updated or '—'}"
+                )[:MAX_NOTE_FIELD]
+            if assumption:
+                fields["note"] = f"Допущение: {assumption}"[:MAX_NOTE_FIELD]
+            elif bucket == "insight":
+                # В реестрах прогонов допущение часто записано прямо в статусе
+                # («допущение: B2C, РФ») — отдельной колонки для него нет.
+                after_colon = status.partition(":")[2].strip()
+                if after_colon:
+                    fields["note"] = f"Допущение: {after_colon}"[:MAX_NOTE_FIELD]
+            elif bucket == "decision":
+                # То же у закрытых вопросов: в chat-прогонах ответа нет ни в
+                # «Источнике ответа», ни в «Что обновлено» — он в статусе.
+                after_colon = status.partition(":")[2].strip()
+                if after_colon:
+                    fields["decision"] = f"Ответ: {after_colon}"[:MAX_NOTE_FIELD]
+            tickets = _node_refs((question, reason, updated, assumption), run_id)
+            if tickets:
+                fields["tickets"] = tickets
+            records.append(
+                NoteRecord(
+                    external_id=_note_id(run_id, raw_id),
+                    kind=bucket,
+                    title=_title(raw_id, topic or question or "вопрос"),
+                    fields=fields,
+                )
+            )
+    return records
+
+
 FAMILY_ORDER: dict[str, int] = {"BR": 0, "FR": 1, "NFR": 2, "UC": 3}
 TYPE_ORDER: dict[str, int] = {"requirement": 0, "epic": 1, "task": 2}
+
+
+def parse_risks(run_dir: Path, run_id: str, report: ExportReport) -> list[NoteRecord]:
+    """Риски ``R-*`` → находки: они информируют, но работой не являются."""
+
+    path = run_dir / "risk-register.md"
+    if not path.is_file():
+        return []
+    records: list[NoteRecord] = []
+    for header, rows in _tables(path.read_text(encoding="utf-8")):
+        risk_at = _column(header, ("риск",))
+        likelihood_at = _column(header, ("likelihood", "вероятность"))
+        impact_at = _column(header, ("impact", "влияние"))
+        level_at = _column(header, ("risk",))
+        owner_at = _column(header, ("владелец", "owner"))
+        mitigation_at = _column(header, ("мераконтроля", "мерыконтроля", "контроль", "mitigation"))
+        for row in rows:
+            raw_id = _row_id(row, RISK_ID_RE)
+            if raw_id is None:
+                continue
+            risk = _cell(row, risk_at)
+            owner = _cell(row, owner_at)
+            mitigation = _cell(row, mitigation_at)
+            details = [
+                f"likelihood={_cell(row, likelihood_at) or '—'}",
+                f"impact={_cell(row, impact_at) or '—'}",
+            ]
+            if owner:
+                details.append(f"владелец: {owner}")
+            if mitigation:
+                details.append(f"мера: {mitigation}")
+            fields: dict[str, Any] = {
+                "reason": "; ".join(details)[:MAX_NOTE_FIELD],
+                "status": _cell(row, level_at) or "не указан",
+            }
+            if risk:
+                fields["note"] = risk[:MAX_NOTE_FIELD]
+            tickets = _node_refs((risk, mitigation), run_id)
+            if tickets:
+                fields["tickets"] = tickets
+            records.append(
+                NoteRecord(
+                    external_id=_note_id(run_id, raw_id),
+                    kind="insight",
+                    title=_title(raw_id, risk or "риск"),
+                    fields=fields,
+                )
+            )
+    return records
+
+
+def _section_lines(text: str, names: tuple[str, ...]) -> list[str]:
+    """Непустые строки раздела, чей заголовок содержит одно из имён."""
+
+    collected: list[str] = []
+    active = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            active = any(name in _norm(stripped.lstrip("#")) for name in names)
+            continue
+        if active and stripped:
+            collected.append(stripped)
+    return collected
+
+
+def _summary_counts(lines: Sequence[str]) -> dict[str, int]:
+    """Числа из «Итога» валидации.
+
+    Подписи различаются между прогонами («Подтверждено»,
+    «Подтверждено (дословный источник)», «Нет данных (утверждение отклонено)»),
+    поэтому ключ определяется по корню слова, а не по точной строке.
+    """
+
+    counts: dict[str, int] = {}
+    for line in lines:
+        cleaned = line.lstrip("-* ").replace("*", "")
+        label, separator, value = cleaned.partition(":")
+        if not separator:
+            continue
+        number = re.search(r"\d+", value)
+        if number is None:
+            continue
+        key = _norm(label)
+        if "подтвержд" in key:
+            counts["confirmed"] = int(number.group(0))
+        elif "допущен" in key:
+            counts["assumptions"] = int(number.group(0))
+        elif "данн" in key or "проверк" in key or "отклон" in key:
+            counts["unverified"] = int(number.group(0))
+    return counts
+
+
+def parse_validation(run_dir: Path, run_id: str, report: ExportReport) -> list[NoteRecord]:
+    """«Итог» валидации → одна заметка-вердикт.
+
+    Вердикт не выдумывается: берутся числа из артефакта и следующий шаг из
+    раздела «Следующий шаг для человека». Если «Итога» нет — это дефект
+    артефакта: он попадает в предупреждения, а не в немой пропуск.
+    """
+
+    path = run_dir / "validation-report.md"
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+    summary = _section_lines(text, ("итог", "summary"))
+    if not summary:
+        report.warnings.append(
+            "validation-report.md: раздел «Итог» не найден — вердикт не экспортирован"
+        )
+        return []
+    counts = _summary_counts(summary)
+    parts: list[str] = []
+    if "confirmed" in counts:
+        parts.append(f"подтверждено {counts['confirmed']}")
+    if "assumptions" in counts:
+        parts.append(f"допущений {counts['assumptions']}")
+    if "unverified" in counts:
+        parts.append(f"без данных {counts['unverified']}")
+    if not counts:
+        status = "unknown"
+    elif counts.get("unverified") == 0:
+        status = "ok"
+    else:
+        status = "needs_review"
+    fields: dict[str, Any] = {
+        "decision": "Итог: " + "; ".join(item.lstrip("-* ") for item in summary)[:MAX_NOTE_FIELD],
+        "status": status,
+    }
+    next_steps = _section_lines(text, ("следующийшаг", "nextstep"))
+    if next_steps:
+        fields["note"] = (
+            "Дальше: " + " ".join(item.lstrip("-* ") for item in next_steps)
+        )[:MAX_NOTE_FIELD]
+    title = f"Валидация {run_id}: {', '.join(parts) if parts else 'итог не разобран'}"
+    if len(title) > MAX_TITLE:
+        title = title[: MAX_TITLE - 1].rstrip() + "…"
+    return [
+        NoteRecord(
+            external_id=_note_id(run_id, "validation"),
+            kind="decision",
+            title=title,
+            fields=fields,
+        )
+    ]
+
+
+def render_note(record: NoteRecord) -> str:
+    """Строка JSONL для импортёра заметок (стабильный порядок ключей)."""
+
+    data: dict[str, Any] = {"id": record.external_id, "title": record.title}
+    data.update({key: value for key, value in record.fields.items() if value})
+    return json.dumps(data, ensure_ascii=False)
 
 
 def _sort_key(node: Node) -> tuple[int, int, int, str]:
@@ -730,6 +1030,16 @@ def export_taskhub(
             f"{plan_path} не найден: экспортированы только требования (без T-* и WBS)"
         )
 
+    # Заметки — не узлы графа: они не попадают в очереди и метрики, но несут
+    # решения, открытые вопросы, риски и вердикт валидации. Порядок
+    # детерминирован, иначе повторный экспорт даёт другие байты.
+    notes = [
+        *parse_questions(run_dir, resolved, report),
+        *parse_risks(run_dir, resolved, report),
+        *parse_validation(run_dir, resolved, report),
+    ]
+    notes.sort(key=lambda record: record.external_id)
+
     # Переиспользованный каталог — самая частая причина «бэклог пухнет»: старый
     # прогон остаётся в той же папке и импортируется снова.
     stale = sorted(_runs_in_dir(target) - {resolved, *declared})
@@ -754,4 +1064,16 @@ def export_taskhub(
         report.files.append(name)
         if not dry_run:
             (target / name).write_text(render_node(node, resolved), encoding="utf-8")
+
+    for kind, filename in NOTE_FILES.items():
+        records = [record for record in notes if record.kind == kind]
+        if not records:
+            continue
+        report.notes[kind] = len(records)
+        report.files.append(f"notes/{filename}")
+        if not dry_run:
+            notes_dir = target / "notes"
+            notes_dir.mkdir(parents=True, exist_ok=True)
+            body = "\n".join(render_note(record) for record in records)
+            (notes_dir / filename).write_text(body + "\n", encoding="utf-8")
     return report

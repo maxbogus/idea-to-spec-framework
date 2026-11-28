@@ -92,6 +92,11 @@ uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
 - `meta.document_refs` называет артефакт-источник слагом
   (`functional-requirements`), а задача и WBS — `plan`: содержимое остаётся в
   файле прогона, TaskHub хранит только ссылку;
+- заметки прогона (`open-questions.md`, `risk-register.md`,
+  `validation-report.md`) пишутся рядом с узлами, в `notes/`: закрытый вопрос —
+  решение, допущение — находка, открытый — блокер, вердикт валидации — решение
+  с числами из артефакта. TaskHub читает их источниками
+  `backlog-decisions`/`backlog-findings`/`backlog-blockers`;
 - если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
   требует `plan.json`: задачи матрицы должны быть в плане, а
   `requirement_refs` — ссылаться на существующие требования; эталон полей —
