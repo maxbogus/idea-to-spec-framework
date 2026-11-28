@@ -56,8 +56,8 @@ scaffold-full: ## Развернуть каркас прогона со всем
 scaffold-all: ## Каркас + расширенные диаграммы + все паки: make scaffold-all RUN=demo-all
 	@bash $(SCRIPTS)/scaffold-run.sh "$(RUN)" all "" "$(OUT_ROOT)"
 
-taskhub-export: ## Экспорт прогона в бэклог TaskHub: make taskhub-export RUN=auto-001 [DEST=<project>/docs/backlog/itsf-<run>] [SUPERSEDES=<old-run>]
-	@uv run idea-to-spec-framework export-taskhub --run "$(OUT_ROOT)/$(RUN)" $(if $(DEST),--dest "$(DEST)",) $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)",)
+taskhub-export: ## Экспорт прогона в бэклог TaskHub: make taskhub-export RUN=auto-001 [DEST=<project>/docs/backlog/itsf-<run>] [SUPERSEDES=<old-run>] [FORMAT=md|json|ai-tasks]
+	@uv run idea-to-spec-framework export-taskhub --run "$(OUT_ROOT)/$(RUN)" $(if $(DEST),--dest "$(DEST)",) $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)",) $(if $(FORMAT),--format "$(FORMAT)",)
 
 render: ## Отрендерить .mmd -> .png: make render RUN=auto-001
 	@bash $(SCRIPTS)/render-diagrams.sh "$(OUT_ROOT)/$(RUN)/diagrams" "$(MERMAID_CFG)"

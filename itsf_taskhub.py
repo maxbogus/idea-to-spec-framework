@@ -928,6 +928,121 @@ def render_note(record: NoteRecord) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+#: Форматы вывода. `md` — контракт `docs/backlog` (frontmatter), `json` — данные
+#: для внешнего импортёра, `ai-tasks` — старый формат `ai/tasks` с bold-полями.
+OUTPUT_FORMATS: tuple[str, ...] = ("md", "json", "ai-tasks")
+
+
+def node_to_dict(node: Node) -> dict[str, Any]:
+    """Узел как словарь — транспорт для внешнего импортёра.
+
+    Ключи те же, что во frontmatter, и в том же порядке: две формы одного
+    контракта не должны расходиться.
+    """
+
+    data: dict[str, Any] = {
+        "id": node.external_id,
+        "title": node.title,
+        "type": node.type,
+        "status": node.status,
+    }
+    if node.parent:
+        data["parent"] = node.parent
+    if node.priority:
+        data["priority"] = node.priority
+    if node.estimate_hours is not None:
+        data["estimate_hours"] = node.estimate_hours
+    if node.depends_on:
+        data["depends_on"] = node.depends_on
+    if node.relates_to:
+        data["relates_to"] = node.relates_to
+    if node.acceptance_criteria:
+        data["acceptance_criteria"] = node.acceptance_criteria
+    if node.meta:
+        data["meta"] = node.meta
+    return data
+
+
+def render_ai_task(node: Node) -> str:
+    """Узел в формате `ai/tasks` (контракт `parse_ai_task_file`).
+
+    Формат беднее контракта `docs/backlog`: он знает заголовок, bold-поля,
+    `Problem`, `Критерии приёмки` и RICE. Тип узла, родитель, `relates_to` и
+    `meta` не представимы — поэтому в этот формат попадают только задачи.
+    """
+
+    lines = [f"# {node.title}", ""]
+    lines.append(f"- **Status**: {node.status}")
+    if node.priority:
+        lines.append(f"- **Priority**: {node.priority}")
+    if node.depends_on:
+        depends = ", ".join(_raw_id(item) for item in node.depends_on)
+        lines.append(f"- **Depends on**: {depends}")
+    lines.extend(["", "## Problem", "", node.body.strip() or node.title, ""])
+    if node.acceptance_criteria:
+        lines.extend(["## Критерии приёмки", ""])
+        lines.extend(f"- [ ] {item}" for item in node.acceptance_criteria)
+        lines.append("")
+    if node.estimate_hours is not None:
+        lines.extend(["## RICE", "", f"- Effort: {node.estimate_hours:g} h", ""])
+    return "\n".join(lines)
+
+
+def _write_json(
+    target: Path,
+    run_id: str,
+    declared: Sequence[str],
+    nodes: list[Node],
+    notes: list[NoteRecord],
+    report: ExportReport,
+    dry_run: bool,
+) -> ExportReport:
+    """Один файл `taskhub.json`: узлы и заметки для внешнего импортёра."""
+
+    payload: dict[str, Any] = {
+        "run_id": run_id,
+        "supersedes": list(declared),
+        "nodes": [node_to_dict(node) for node in nodes],
+        "notes": [json.loads(render_note(record)) for record in notes],
+    }
+    kinds = sorted({record.kind for record in notes})
+    report.notes = {kind: sum(1 for record in notes if record.kind == kind) for kind in kinds}
+    report.files.append("taskhub.json")
+    if not dry_run:
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "taskhub.json").write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    return report
+
+
+def _write_ai_tasks(
+    target: Path,
+    nodes: list[Node],
+    notes: list[NoteRecord],
+    report: ExportReport,
+    dry_run: bool,
+) -> ExportReport:
+    """Задачи в формате `ai/tasks`; требования и WBS в него не помещаются."""
+
+    tasks = [node for node in nodes if node.type == "task"]
+    skipped = len(nodes) - len(tasks)
+    if skipped:
+        report.warnings.append(
+            f"ai-tasks: {skipped} узл(ов) без T-* (требования, WBS) не представимы в формате"
+        )
+    if notes:
+        report.warnings.append("ai-tasks: заметки не экспортируются — формат их не знает")
+    if not dry_run:
+        target.mkdir(parents=True, exist_ok=True)
+    for node in tasks:
+        name = _file_name(_raw_id(node.external_id))
+        report.files.append(name)
+        if not dry_run:
+            (target / name).write_text(render_ai_task(node), encoding="utf-8")
+    return report
+
+
 def _sort_key(node: Node) -> tuple[int, int, int, str]:
     raw = _raw_id(node.external_id)
     family, _, number = raw.partition("-")
@@ -977,6 +1092,7 @@ def export_taskhub(
     run_id: str | None = None,
     supersedes: Sequence[str] = (),
     dry_run: bool = False,
+    output_format: str = "md",
 ) -> ExportReport:
     """Write the run's requirements (and plan, when present) as a TaskHub backlog.
 
@@ -990,6 +1106,9 @@ def export_taskhub(
             записывается в ``meta.supersedes`` каждого узла: импортёр TaskHub
             архивирует указанные прогоны, а не угадывает по ``run_id``.
         dry_run: Ничего не писать, только вернуть отчёт.
+        output_format: ``md`` — контракт `docs/backlog` (frontmatter, по файлу на
+            узел), ``json`` — один `taskhub.json` для внешнего импортёра,
+            ``ai-tasks`` — только задачи в формате `ai/tasks`.
 
     Returns:
         Отчёт: сколько узлов каждого типа записано и что осталось за кадром.
@@ -1001,6 +1120,10 @@ def export_taskhub(
     run_dir = run.expanduser()
     if not run_dir.is_dir():
         raise ExportError(f"каталог прогона не найден: {run_dir}")
+    if output_format not in OUTPUT_FORMATS:
+        raise ExportError(
+            f"неизвестный формат '{output_format}': допустимы {', '.join(OUTPUT_FORMATS)}"
+        )
     resolved = (run_id or run_dir.name).strip()
     if not resolved:
         raise ExportError("не удалось определить run-id: передайте --run-id")
@@ -1057,6 +1180,11 @@ def export_taskhub(
     report.tasks = sum(1 for node in nodes if node.type == "task")
 
     nodes.sort(key=_sort_key)
+    if output_format == "json":
+        return _write_json(target, resolved, declared, nodes, notes, report, dry_run)
+    if output_format == "ai-tasks":
+        return _write_ai_tasks(target, nodes, notes, report, dry_run)
+
     if not dry_run:
         target.mkdir(parents=True, exist_ok=True)
     for node in nodes:

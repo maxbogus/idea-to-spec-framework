@@ -303,6 +303,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="прогон, который этот экспорт вытесняет (флаг можно повторять)",
     )
     taskhub.add_argument("--dry-run", action="store_true", help="ничего не писать")
+    taskhub.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("md", "json", "ai-tasks"),
+        default="md",
+        help="формат вывода: md (docs/backlog), json (taskhub.json), ai-tasks (только T-*)",
+    )
     return parser
 
 
@@ -337,6 +344,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 run_id=args.run_id,
                 supersedes=tuple(args.supersedes or ()),
                 dry_run=bool(args.dry_run),
+                output_format=args.output_format,
             )
         except itsf_taskhub.ExportError as error:
             print(f"export-taskhub: FAILED — {error}", file=sys.stderr)

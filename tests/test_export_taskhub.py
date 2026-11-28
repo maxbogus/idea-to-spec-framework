@@ -499,3 +499,50 @@ def test_notes_are_deterministic(tmp_path: Path) -> None:
         first = (tmp_path / "first" / "notes" / name).read_bytes()
         second = (tmp_path / "second" / "notes" / name).read_bytes()
         assert first == second
+
+
+def test_json_format_writes_a_single_transport_file(tmp_path: Path) -> None:
+    """`--format json` — один файл: узлы и заметки в одной структуре."""
+    run = _run_copy(tmp_path, PLAN)
+    (run / "risk-register.md").write_text(RISKS, encoding="utf-8")
+    dest = tmp_path / "dest"
+
+    report = export_taskhub(run, dest=dest, output_format="json")
+
+    assert report.files == ["taskhub.json"]
+    assert report.notes == {"insight": 2}
+    payload = json.loads((dest / "taskhub.json").read_text(encoding="utf-8"))
+    assert payload["run_id"] == "auto-009"
+    assert payload["supersedes"] == []
+    node = next(item for item in payload["nodes"] if item["id"] == "itsf:auto-009:T-1")
+    assert node["type"] == "task"
+    assert node["meta"]["document_refs"] == ["plan"]
+    assert any(note["id"] == "itsf:auto-009:R-1" for note in payload["notes"])
+    assert not (dest / "T-1.md").exists()
+    assert not (dest / "notes").exists()
+
+
+def test_ai_tasks_format_exports_only_work(tmp_path: Path) -> None:
+    """`ai/tasks` не умеет требования: экспортируются только задачи, об этом сказано."""
+    run = _run_copy(tmp_path, PLAN)
+    dest = tmp_path / "dest"
+
+    report = export_taskhub(run, dest=dest, output_format="ai-tasks")
+
+    assert report.files == ["T-1.md", "T-2.md"]
+    assert any("не представимы" in warning for warning in report.warnings)
+    first = (dest / "T-1.md").read_text(encoding="utf-8")
+    assert first.startswith("# T-1: API заметок")
+    assert "- **Priority**: P0" in first
+    assert "## RICE" in first
+    assert "- Effort: 16 h" in first
+    assert "- [ ] unit tests" in first
+    second = (dest / "T-2.md").read_text(encoding="utf-8")
+    assert "- **Depends on**: T-1" in second
+    assert not (dest / "FR-1.md").exists()
+
+
+def test_unknown_format_is_rejected(tmp_path: Path) -> None:
+    """Опечатка в формате — ошибка, а не тихий md."""
+    with pytest.raises(ExportError):
+        export_taskhub(RUN, dest=tmp_path / "dest", output_format="yaml")

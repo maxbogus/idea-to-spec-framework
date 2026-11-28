@@ -97,6 +97,9 @@ uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
   решение, допущение — находка, открытый — блокер, вердикт валидации — решение
   с числами из артефакта. TaskHub читает их источниками
   `backlog-decisions`/`backlog-findings`/`backlog-blockers`;
+- `--format json` пишет один `taskhub.json` (узлы + заметки) — транспорт для
+  внешнего импортёра; `--format ai-tasks` — только `T-*` в формате `ai/tasks`,
+  требования и WBS в него не помещаются (в отчёте — предупреждение);
 - если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
   требует `plan.json`: задачи матрицы должны быть в плане, а
   `requirement_refs` — ссылаться на существующие требования; эталон полей —
