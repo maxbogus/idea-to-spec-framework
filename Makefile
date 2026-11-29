@@ -6,6 +6,7 @@ OUT_ROOT ?= output
 PACKS ?=
 PROFILE ?=
 STRICT ?=
+REPO ?=
 MMDC ?= mmdc
 MMDC_MIN ?= 12.0.0
 MERMAID_CFG ?= templates/mermaid-config.json
@@ -33,7 +34,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Интерпретатор Python переопределяем: в Windows его обычно вызывают `python`.
 PYTHON ?= python3
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-eval-report check-run check-runs check-policy check-dor check-dor-runs list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -159,6 +160,11 @@ check-policy: ## Проверить артефакты на PII/секреты (
 
 check-dor: ## Полнота набора диаграмм: make check-dor RUN=auto-004 [PROFILE=full] [STRICT=1]
 	@$(PYTHON) $(SCRIPTS)/check_dor.py "$(OUT_ROOT)/$(RUN)" $(if $(PROFILE),--profile $(PROFILE),) $(if $(STRICT),--strict,)
+
+# Ссылки «Коммит / тест» резолвятся только в репозитории проекта: без REPO
+# гейт печатает skipped. Report-only, как check-policy и check-dor.
+check-links: ## Разрешить ссылки «Коммит / тест» в матрице: make check-links RUN=auto-004 REPO=<project> [STRICT=1]
+	@$(PYTHON) $(SCRIPTS)/check_links.py "$(OUT_ROOT)/$(RUN)" $(if $(REPO),--repo "$(REPO)",) $(if $(STRICT),--strict,)
 
 check-dor-runs: ## Полнота диаграмм всех прогонов (report-only)
 	@runs=$$($(PYTHON) $(SCRIPTS)/list_runs.py "$(OUT_ROOT)") || exit 1; \

@@ -131,6 +131,12 @@ make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
 `make check-run` (P7). У `draft` и `approved` доказательства ещё нет, и это
 норма — план не обязан ссылаться на несуществующий коммит.
 
+Сама ссылка проверяется отдельным гейтом, которому нужен репозиторий проекта:
+`make check-links RUN=demo-001 REPO=<project>` резолвит sha через
+`git cat-file` и пути через файловую систему. Гейт report-only (`STRICT=1` —
+код 1) и печатает `skipped` без `REPO`: спека может быть экспортирована без
+репозитория, а shallow clone не знает старых коммитов.
+
 Смена прогона объявляется экспортом: `--supersedes <old-run>` записывает
 `meta.supersedes` в каждый узел, и импортёр TaskHub архивирует старый прогон
 целиком — требования и задачи (узлы остаются в истории, но уходят из очереди
@@ -151,6 +157,7 @@ make skills-index          # перегенерировать skills/INDEX.md
 make check-run RUN=demo-001
 make check-runs            # все прогоны, отслеживаемые git
 make check-dor RUN=demo-001 # полнота набора диаграмм (STRICT=1 — fail)
+make check-links RUN=demo-001 REPO=<project>  # ссылки «Коммит / тест» → git и файлы
 make check-schemas         # схемы ответов ролей: prompts/schemas.yaml ↔ промпты ↔ eval
 make analytics RUN=demo-001
 make list-runs

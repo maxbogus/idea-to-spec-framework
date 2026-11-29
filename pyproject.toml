@@ -76,7 +76,7 @@ ignore = [
 "tests/*" = ["S101"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["check_artifact_policy", "check_dor", "check_eval_report_fresh", "check_run", "check_slides_overflow", "idea_to_spec", "idea_to_spec_framework", "itsf_taskhub", "list_runs", "make_eval_config", "mock_provider", "promptfoo_transform", "summarize_eval"]
+known-first-party = ["check_artifact_policy", "check_dor", "check_eval_report_fresh", "check_links", "check_run", "check_slides_overflow", "idea_to_spec", "idea_to_spec_framework", "itsf_taskhub", "list_runs", "make_eval_config", "mock_provider", "promptfoo_transform", "summarize_eval"]
 
 [tool.ruff.format]
 quote-style = "double"
