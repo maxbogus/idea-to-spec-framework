@@ -16,6 +16,9 @@
 - в traceability-matrix у каждого `FR-*` есть задача `T-*` и статус
   покрытия — если матрица в новом формате (P4); старый формат без этих
   колонок принимается, как и в lifecycle-проверках;
+- статус покрытия `implemented`/`verified` подтверждён колонкой
+  «Коммит / тест»: пустая ячейка или прочерк при таком статусе — проблема
+  (P7). У `draft`/`approved` доказательства ещё нет, и это норма;
 - `plan.json` (ответ Project Manager) согласован с матрицей: колонка задачи
   есть — план обязателен, его `T-*` совпадают со ссылками матрицы, а
   `requirement_refs` ссылаются на существующие требования (P1);
@@ -92,6 +95,12 @@ _VERSION_HEADERS = frozenset({"версия", "version"})
 _TASK_HEADERS = frozenset({"задача(t-*)", "задача", "task(t-*)", "task", "tasks"})
 #: Регулярка идентификатора задачи проекта.
 TASK_ID_RE: re.Pattern[str] = re.compile(r"\bT-\d+\b")
+#: Заголовки колонки доказательства покрытия в traceability-матрице (P7).
+_EVIDENCE_HEADERS = frozenset({"коммит/тест", "тест/коммит", "commit/test", "commit", "коммит"})
+#: Статусы, которые обязаны быть подтверждены ссылкой на коммит или тест.
+EVIDENCE_REQUIRED_STATUSES: frozenset[str] = frozenset({"implemented", "verified"})
+#: Значения ячейки «Коммит / тест», означающие «доказательства нет».
+EMPTY_EVIDENCE: frozenset[str] = frozenset({"", "—", "-", "–", "n/a", "na", "нет", "tbd"})
 #: Заголовки колонки с критерием приёмки в формате BDD.
 _BDD_HEADERS = frozenset(
     {
@@ -481,8 +490,9 @@ def _check_task_traceability(
     (демо-прогоны 2026-11), она пропускается — тот же приём, что у
     lifecycle-колонок в `_check_fr_lifecycle`.
 
-    Колонка «Коммит / тест» не обязательна: на этапе плана коммита ещё нет,
-    а статус покрытия проверяем уже на планировании.
+    Колонка «Коммит / тест» здесь не требуется: на этапе плана коммита ещё нет,
+    а статус покрытия проверяем уже на планировании. Обязательность ссылки при
+    статусе `implemented`/`verified` проверяет `_check_evidence` (P7).
 
     Args:
         trac_text: Текст `traceability-matrix.md`.
@@ -534,6 +544,60 @@ def _check_task_traceability(
             problems.append(
                 f"{fr}: упомянут в traceability-matrix.md без строки с задачей (T-*) и статусом"
             )
+
+
+def _check_evidence(trac_text: str, problems: list[str]) -> None:
+    """Статус `implemented`/`verified` подтверждён ссылкой на коммит или тест (P7).
+
+    Зачем. Колонка «Коммит / тест» объявлена шаблоном матрицы, но ничем не
+    проверялась: статус можно было поднять до `implemented`, оставив ячейку
+    пустой или с прочерком, и прогон оставался «согласованным». Расхождение
+    дорогое: по матрице принимают решение, что работа сделана, а доказательства
+    покрытия в ней нет.
+
+    Проверка условна по формату, как lifecycle (P1) и задачи (P4): нет колонки
+    «Коммит / тест» или нет колонки статуса — проверять нечего, прогоны старого
+    формата принимаются. Пустая ячейка у `draft`/`approved` — норма: на этапе
+    плана доказательства ещё нет. Заполненная ячейка у `draft` тоже не проблема:
+    тест мог быть написан раньше реализации.
+
+    Что проверка **не** делает: она не резолвит коммит в git и не проверяет
+    существование файла теста. Это отдельный гейт с доступом к репозиторию
+    проекта: `make check-links REPO=<path>` (report-only, см.
+    `scripts/check_links.py`).
+
+    Args:
+        trac_text: Текст `traceability-matrix.md`.
+        problems: Список накопленных проблем (дополняется на месте).
+    """
+    rows = _rows(trac_text)
+    header = _matrix_header(rows)
+    if header is None:
+        return
+    evidence_at = _column_index(header, _EVIDENCE_HEADERS)
+    if evidence_at is None:
+        return
+    status_at = _column_index(header, _STATUS_HEADERS)
+    if status_at is None:
+        # Отсутствие статуса — своя проблема, её сообщает _check_task_traceability.
+        return
+
+    for cells in rows:
+        if not cells or cells is header:
+            continue
+        refs = list(dict.fromkeys(ID_PATTERNS["FR"].findall(" | ".join(cells))))
+        if not refs:
+            continue
+        status = cells[status_at].strip().lower() if status_at < len(cells) else ""
+        if status not in EVIDENCE_REQUIRED_STATUSES:
+            continue
+        evidence = cells[evidence_at].strip() if evidence_at < len(cells) else ""
+        if evidence.lower() in EMPTY_EVIDENCE:
+            for fr in refs:
+                problems.append(
+                    f"{fr}: статус «{status}» в traceability-matrix.md без ссылки на "
+                    "коммит или тест — покрытие не подтверждено"
+                )
 
 
 def _check_plan(
@@ -1307,6 +1371,7 @@ def check_run(run_dir: Path) -> list[str]:
     _check_adr(spec_text, problems)
     _check_traceability(trac_text, defined, problems)
     _check_task_traceability(trac_text, defined["FR"], problems)
+    _check_evidence(trac_text, problems)
     _check_plan(run_dir, trac_text, defined, problems)
     _check_open_questions(_read(run_dir / "open-questions.md"), problems, run_dir)
     _check_gate_reports(_read(run_dir / "validation-report.md"), problems)
