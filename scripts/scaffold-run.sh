@@ -157,4 +157,34 @@ for p in $packs; do
   done
 done
 
+# Папка источников: контракт, манифест и сырые файлы.
+#
+# Папка не обязательна — прогон без внешних источников остаётся корректным, —
+# но каркас создаёт её всегда: иначе основания пришлось бы заводить вручную
+# в каждом прогоне, а контракт (`templates/sources-readme.md`) расходился бы
+# с тем, что видит модель.
+#
+# Существующие файлы не перезаписываются: манифест append-only (история
+# записей не переписывается), а README — копия контракта, её правят вручную.
+mkdir -p "$OUT/sources/raw"
+
+if [ ! -f "$TPL/sources-readme.md" ]; then
+  echo "ERROR: template not found: $TPL/sources-readme.md" >&2
+  exit 1
+fi
+
+if [ -e "$OUT/sources/README.md" ]; then
+  skipped=$((skipped + 1))
+else
+  cp "$TPL/sources-readme.md" "$OUT/sources/README.md"
+  created=$((created + 1))
+fi
+
+if [ -e "$OUT/sources/manifest.jsonl" ]; then
+  skipped=$((skipped + 1))
+else
+  : > "$OUT/sources/manifest.jsonl"
+  created=$((created + 1))
+fi
+
 echo "Scaffold: $OUT (tier=$TIER, packs=${packs:-none}, created=$created, skipped=$skipped)"

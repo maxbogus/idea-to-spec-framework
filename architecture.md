@@ -55,11 +55,17 @@ output/<run-id>/
   validation-report.md
   hallucination-log.md
   cjm.md
+  sources/
+    README.md
+    manifest.jsonl
+    raw/
   diagrams/*.mmd
   diagrams/*.bpmn
 ```
 
-Шаблоны — в `templates/`.
+Шаблоны — в `templates/`. Папка `sources/` — единственное место для
+доказательств: файл источника, его запись в манифесте (append-only) и ссылка
+`S-001#p3` в артефактах; контракт — `templates/sources-readme.md`.
 
 ## 4. Правила
 

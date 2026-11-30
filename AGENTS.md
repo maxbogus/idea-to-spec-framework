@@ -44,6 +44,7 @@ framework/
 ├── scripts/                scaffold, render, check_*, eval-обвязка
 ├── tests/                  pytest-контракты
 ├── output/                 проверенные прогоны-примеры
+├── plan/                   рабочий план (не уезжает в колесо и в экспорт)
 └── docs/                   HANDOFF, prompt-anatomy, skills-rationale,
                             visual-artifacts, openspec-comparison, connect,
                             agent-in-sdd-mode, platforms, evaluation/

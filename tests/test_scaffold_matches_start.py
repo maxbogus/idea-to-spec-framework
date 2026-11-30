@@ -13,7 +13,8 @@ import subprocess
 from idea_to_spec.paths import REPO_ROOT
 
 #: Имя файла артефакта в блоке структуры start.md.
-FILE_RE = re.compile(r"([\w-]+\.(?:md|mmd|bpmn))$")
+#: `.jsonl` — манифест источников: он тоже часть каркаса (PFA-0.1).
+FILE_RE = re.compile(r"([\w-]+\.(?:md|mmd|bpmn|jsonl))$")
 #: Блок кода под «## Шаг 2. Каркас в output/» (первый — базовый уровень).
 STEP2_RE = re.compile(r"## Шаг 2\..*?```(.*?)```", re.DOTALL)
 #: Блок кода расширенного уровня (второй в Шаге 2).

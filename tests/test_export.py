@@ -38,6 +38,29 @@ def test_export_copies_content_and_manifest(tmp_path: Path) -> None:
     assert (dest / MANIFEST_NAME).is_file()
 
 
+def test_export_excludes_internal_plan(tmp_path: Path) -> None:
+    """Рабочий план фреймворка не уезжает потребителю.
+
+    Зачем. План переноса подходов (`plan/`) — внутренняя кухня maintainer'а:
+    он описывает задачи и договорённости, а не использование фреймворка. В
+    колесе его нет: каталог лежит в корне, а `force-include` тянет только
+    перечисленные каталоги. Экспорт обязан вести себя так же — иначе
+    dev-экспорт и установленный пакет разойдутся.
+    """
+    dest = tmp_path / "framework"
+    export(dest)
+    assert not (dest / "plan").exists(), "план попал в экспорт"
+    assert not (dest / "docs" / "plan").exists(), "план попал в экспорт под docs/"
+
+
+def test_wheel_config_does_not_ship_the_plan() -> None:
+    """В колесо план не попадает: `plan` не перечислен в force-include."""
+    data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    force_include = data["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    shipped = {source for source in force_include if source.split("/")[0] == "plan"}
+    assert not shipped, f"план попадёт в колесо: {shipped}"
+
+
 def test_export_refuses_non_empty_dest(tmp_path: Path) -> None:
     """Непустой каталог без force не перезаписывается."""
     dest = tmp_path / "framework"

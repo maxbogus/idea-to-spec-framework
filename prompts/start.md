@@ -67,6 +67,10 @@ output/<run-id>/
   hallucination-log.md
   cjm.md
   run-report.md
+  sources/
+    README.md
+    manifest.jsonl
+    raw/
   diagrams/
     use-case.mmd
     sequence.mmd
@@ -140,6 +144,15 @@ RUN=<run-id> PROFILE=full`.
 Региональные чек-листы (`templates/regional/`: GDPR, 152-ФЗ, PIPL, HIPAA) —
 справочные материалы, а не артефакты прогона: в `output/` они не
 копируются, роли читают нужный по контуру.
+
+**Папка источников** (`sources/`) — единственное место для доказательств:
+файл источника кладётся в `sources/raw/`, запись о нём — в
+`sources/manifest.jsonl` (append-only), а в артефакте на него ссылаются как
+`S-001` или `S-001#p3`. Контракт папки, поля манифеста и статусы —
+`templates/sources-readme.md` (копия: `sources/README.md`). Папка
+необязательна: прогон без внешних источников остаётся корректным, все
+неподтверждённые утверщения помечаются «допущение»
+(`methods/fact-hypothesis-forecast.md`).
 
 ## Шаг 3. Конвейер
 
