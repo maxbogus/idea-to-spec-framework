@@ -16,7 +16,7 @@ meta:
 acceptance_criteria:
   - "`readme = \"README.md\"` — страница PyPI не пустая"
   - "`[project.urls]`: Homepage, Repository, Issues"
-  - "classifiers: Python 3.11–3.13, MIT, Documentation, Console"
+  - "classifiers: Python 3.11–3.13, Documentation, Console, Beta (MIT-классификатор не ставится — PEP 639)"
   - "`license = \"MIT\"` (SPDX) + `license-files = [\"LICENSE\"]`"
   - "`uv build` не печатает предупреждений о метаданных"
 ---
@@ -36,8 +36,9 @@ acceptance_criteria:
    которых нет в sdist.
 2. `[project.urls]`: Homepage, Repository, Issues — на github.com/maxbogus.
 3. classifiers: `Programming Language :: Python :: 3.11/3.12/3.13`,
-   `License :: OSI Approved :: MIT License`,
    `Topic :: Software Development :: Documentation`, `Environment :: Console`.
+   Классификатор лицензии **не** ставится: с `license = "MIT"` он конфликтует
+   (PEP 639), и проверка метаданных считает это ошибкой.
 4. `license = "MIT"` + `license-files = ["LICENSE"]` (PEP 639). Текущая форма
    `{ file = ... }` в новых бэкендах считается устаревшей.
 5. `uv build` → предупреждений нет.

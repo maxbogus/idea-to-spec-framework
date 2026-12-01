@@ -2,7 +2,24 @@
 name = "idea-to-spec-framework"
 version = "0.3.1"
 description = "Фреймворк «идея → спецификация»: промпты, методы, шаблоны, eval"
-license = { file = "LICENSE" }
+readme = "README.md"
+# PEP 639: выражение SPDX вместо таблицы `{ file = ... }`. Классификатор
+# `License :: OSI Approved :: MIT License` не добавляется — он конфликтует
+# с `License-Expression`, и инструменты считают это ошибкой метаданных.
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Natural Language :: Russian",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Documentation",
+    "Topic :: Software Development :: Documentation",
+]
 # 3.11 — минимум для tomllib в тестах; 3.12 — единственная версия, на которой
 # гоняется CI. Верхняя граница 3.14 не даёт «уехать» на непроверенный мажор.
 requires-python = ">=3.11,<3.14"
@@ -10,6 +27,12 @@ requires-python = ">=3.11,<3.14"
 # живёт в ядре сборки прогона, а не только в проверках (F063). Объявлять его
 # в dev-группе было неправдой: потребитель ставит пакет без dev-зависимостей.
 dependencies = ["pyyaml>=6"]
+
+[project.urls]
+Homepage = "https://github.com/maxbogus/idea-to-spec-framework"
+Repository = "https://github.com/maxbogus/idea-to-spec-framework"
+Issues = "https://github.com/maxbogus/idea-to-spec-framework/issues"
+Changelog = "https://github.com/maxbogus/idea-to-spec-framework/blob/main/docs/HANDOFF.md"
 
 [project.scripts]
 idea-to-spec-framework = "idea_to_spec_framework:main"
