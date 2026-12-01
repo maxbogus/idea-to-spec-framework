@@ -159,11 +159,14 @@ make check-runs            # все прогоны, отслеживаемые g
 make check-dor RUN=demo-001 # полнота набора диаграмм (STRICT=1 — fail)
 make check-links RUN=demo-001 REPO=<project>  # ссылки «Коммит / тест» → git и файлы
 make check-schemas         # схемы ответов ролей: prompts/schemas.yaml ↔ промпты ↔ eval
+make check-artifact-contract # контракт артефактов: колонки шаблонов ↔ ответы ролей
 make analytics RUN=demo-001
 make list-runs
 make start                 # показать prompts/start.md
 make eval-setup            # uv sync + npm install
 make test-eval             # pytest-контракты без модели
+make e2e                   # сквозной прогон: ответы ролей → артефакты → гейты → экспорт
+make e2e-taskhub           # round-trip с TaskHub (нужен соседний checkout taskhub)
 make eval-mock             # детерминированный replay без LLM
 make eval                  # реальный прогон на qwen3:8b
 make eval JSON_MODE=1      # A/B: Ollama format: "json" (по умолчанию выключено)
@@ -183,6 +186,19 @@ make lint-py               # ruff + mypy
 - `make eval` — реальный прогон; отчёт в `docs/evaluation/`.
 - Провалы модели фиксируются как `xfail(strict=True)`, а не маскируются.
 - Разбор находок — `docs/evaluation/README.md`, `prompts/ledger/`.
+
+## Сквозной прогон (e2e)
+
+- `make e2e` — ответы ролей (мок-провайдер) → артефакты прогона → гейты →
+  экспорт в бэклог. Без модели и без сети, зелёный в CI.
+- Сборщик артефактов — `scripts/idea_to_spec/artifact_writer.py`; контракт
+  «какой ответ роли в какой файл попадает» — `prompts/artifact-contract.yaml`,
+  сверяется с шаблонами и ответами ролей гейтом `make check-artifact-contract`.
+- Матрица трассировки — производная: её собирает сборщик из требований и
+  плана, а не пишет ни одна роль.
+- `make e2e-taskhub` — round-trip с TaskHub на изолированной БД. Тест
+  скипается, если рядом нет соседнего checkout `taskhub`: пакет публичный и
+  не должен тянуть трекер в зависимости.
 
 ## Инварианты
 

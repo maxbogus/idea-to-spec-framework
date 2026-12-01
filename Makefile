@@ -34,12 +34,12 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Интерпретатор Python переопределяем: в Windows его обычно вызывают `python`.
 PYTHON ?= python3
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
 	@echo ""
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Переменные: RUN=$(RUN) OUT_ROOT=$(OUT_ROOT)"
 
@@ -75,7 +75,7 @@ render-all: ## Отрендерить диаграммы всех прогоно
 	done; \
 	if [ $$found -eq 0 ]; then echo "Нет прогонов с диаграммами в $(OUT_ROOT)/"; fi
 
-check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-public check-ledger check-cross-refs check-schemas check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
+check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
 
 check-refs: ## Проверить, что все ссылки на md/mmd резолвятся
 	@ok=1; \
@@ -125,6 +125,9 @@ check-cross-refs: ## Проверить согласованность иден�
 
 check-schemas: ## Проверить машинно-читаемые схемы ответов ролей (prompts/schemas.yaml)
 	@uv run python scripts/check_role_schemas.py
+
+check-artifact-contract: ## Проверить контракт артефактов: колонки шаблонов ↔ ответы ролей
+	@uv run python scripts/check_artifact_contract.py
 
 check-ledger: ## Проверить формат ledger (prompts/ledger/*.jsonl)
 	@uv run python scripts/check_ledger.py
@@ -239,6 +242,12 @@ check-promptfoo: ## Проверить, что promptfoo установлен (m
 
 test-eval: ## Прогнать pytest eval-контракты без реальной модели
 	@uv run pytest tests -q -m 'not slow'
+
+e2e: ## Сквозной прогон пайплайна: ответы ролей → артефакты → гейты → экспорт
+	@uv run pytest tests/test_e2e_pipeline.py tests/test_e2e_taskhub.py -q
+
+e2e-taskhub: ## Сквозной round-trip с TaskHub (нужен соседний checkout taskhub)
+	@uv run pytest tests/test_e2e_taskhub.py -q
 
 eval-mock: check-promptfoo ## Детерминированный replay eval-кейсов без LLM (зелёный в CI)
 	@echo "==> pytest-контракты (mock)"

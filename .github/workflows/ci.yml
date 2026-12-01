@@ -47,6 +47,14 @@ jobs:
       - name: Deterministic eval replay
         run: make eval-mock
 
+      # Сквозной прогон пайплайна: ответы ролей → артефакты → гейты → экспорт.
+      # Отдельная job-step, а не часть `make check`: полный гейт упирается в
+      # рендер диаграмм (mmdc, ~90 с), а e2e проверяет связность за секунды.
+      # TaskHub-часть здесь не запускается: она требует соседнего checkout
+      # taskhub, которого в CI нет (тест скипается сам).
+      - name: End-to-end pipeline
+        run: uv run pytest tests/test_e2e_pipeline.py -q
+
       - name: Lint and type-check
         run: make lint-py
 

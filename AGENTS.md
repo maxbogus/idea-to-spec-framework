@@ -36,12 +36,15 @@ framework/
 ├── pyproject.toml          uv + pytest + ruff + mypy
 ├── package.json            promptfoo
 ├── prompts/                роли, правила, start, ledger/
+│                           └─ artifact-contract.yaml: какой ответ роли
+│                              в какой файл прогона попадает
 ├── methods/                методики
 ├── skills/                 каталоги SKILL.md + registry.yaml
 ├── subagents/              fact-check, requirements-critic
 ├── templates/              артефакты, .mmd, .bpmn, regional/
 ├── eval/                   кейсы и конфиги promptfoo
 ├── scripts/                scaffold, render, check_*, eval-обвязка
+│   └─ idea_to_spec/        сборщик артефактов и общие модули
 ├── tests/                  pytest-контракты
 ├── output/                 проверенные прогоны-примеры
 ├── plan/                   рабочий план (не уезжает в колесо и в экспорт)
@@ -60,11 +63,14 @@ make check                 # полный гейт
 make check-run RUN=demo-001
 make check-runs
 make check-dor RUN=demo-001
+make check-artifact-contract # колонки шаблонов ↔ ответы ролей
 make analytics RUN=demo-001
 make eval-setup            # uv sync + npm install
 make test-eval
 make eval-mock
 make eval
+make e2e                   # сквозной прогон: роли → артефакты → гейты → экспорт
+make e2e-taskhub           # round-trip с TaskHub (нужен соседний checkout)
 make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001 [SUPERSEDES=<old-run>] [FORMAT=md|json|ai-tasks]
 make skills-index          # перегенерировать skills/INDEX.md
 make gates-index           # перегенерировать prompts/gate-checklists.md из YAML

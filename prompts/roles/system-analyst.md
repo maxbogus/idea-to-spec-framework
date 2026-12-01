@@ -109,6 +109,7 @@ use cases, функциональные / нефункциональные тр�
       "id": "UC-1",
       "actor": "...",
       "goal": "...",
+      "jobs": ["J-1"],
       "preconditions": ["..."],
       "main_flow": ["..."],
       "alternative_flows": ["..."],
@@ -129,6 +130,13 @@ use cases, функциональные / нефункциональные тр�
       "acceptance_criteria": [
         {"id": "AC-1", "format": "BDD", "given": "...", "when": "...", "then": "..."}
       ],
+      "negative_scenario": {
+        "id": "AC-2",
+        "format": "BDD",
+        "given": "...",
+        "when": "...",
+        "then": "..."
+      },
       "threat_model": {"stride": ["spoofing", "tampering"], "mitigation": "..."}
     }
   ],
@@ -137,7 +145,9 @@ use cases, функциональные / нефункциональные тр�
       "id": "NFR-1",
       "category": "performance|security|accessibility|reliability|compliance",
       "text": "...",
-      "standard": "WCAG 2.1 AA | OWASP ASVS L2 | ISO 25010"
+      "standard": "WCAG 2.1 AA | OWASP ASVS L2 | ISO 25010",
+      "measure": "число, единица и условие измерения: 'p95 <= 300 мс при 100 RPS'",
+      "method": "нагрузочный тест | мониторинг за период | аудит | автоматическая проверка WCAG"
     }
   ],
   "integrations": ["внешняя система и контракт"],
@@ -147,3 +157,10 @@ use cases, функциональные / нефункциональные тр�
   "open_questions": ["что блокирует следующий шаг"]
 }
 ```
+
+> `use_cases[].jobs` — работы из `jtbd.md`, которые закрывает сценарий
+> (`J-1`, `J-2`, …). Без них сценарий не трассируется к работе, и гейт
+> возвращает прогон на доработку: use case без связи с JTBD — это решение
+> без работы, которую оно обслуживает.
+>
+> `use_cases[].actor` — идентификатор персоны из `personas.md` (`P-1`).

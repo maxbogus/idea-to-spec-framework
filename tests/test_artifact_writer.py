@@ -1,0 +1,231 @@
+"""Контракты сборщика артефактов (`scripts/idea_to_spec/artifact_writer.py`).
+
+Зачем. Сборщик — то место, где ответ роли становится файлом прогона. Если он
+напишет колонки не те или разложит значения не по тем путям, `check_run`
+провалит прогон на формате, а не на содержании, и причина будет неочевидна.
+
+Тесты фиксируют:
+- колонки таблицы совпадают с шаблоном (порядок и состав);
+- значения берутся из ответа роли по путям контракта;
+- форматирование списка и критерия приёмки (BDD) даёт ожидаемый текст;
+- персона пишется как `P-1 «Имя»`, а не только имя;
+- файл, который уже есть, не перезаписывается;
+- сборка детерминирована: два прогона дают одинаковые байты.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from idea_to_spec.artifact_writer import write_run
+
+
+def _answers() -> dict[str, Any]:
+    """Собрать ответы ролей из мок-провайдера.
+
+    Returns:
+        Отображение «роль → разобранный ответ».
+    """
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    from mock_provider import (
+        _architect,
+        _ba,
+        _designer,
+        _pm,
+        _project_manager,
+        _sa,
+    )
+
+    return {
+        "product-manager": json.loads(_pm()),
+        "business-analyst": json.loads(_ba()),
+        "system-analyst": json.loads(_sa()),
+        "architect": json.loads(_architect()),
+        "designer": json.loads(_designer()),
+        "project-manager": json.loads(_project_manager()),
+    }
+
+
+def _rows(text: str) -> list[list[str]]:
+    """Разобрать markdown-таблицу в строки ячеек.
+
+    Args:
+        text: Текст файла.
+
+    Returns:
+        Список строк таблиц (каждая — список ячеек).
+    """
+
+    rows: list[list[str]] = []
+    for line in text.splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        rows.append(cells)
+    return rows
+
+
+def _table(text: str) -> list[list[str]]:
+    """Взять первую таблицу файла: шапка и первая строка данных.
+
+    Args:
+        text: Текст файла.
+
+    Returns:
+        Список строк (первая — шапка, вторая — данные).
+    """
+
+    rows = _rows(text)
+    assert len(rows) >= 3, "в файле нет таблицы с данными"
+    return [rows[0], rows[2]]
+
+
+def test_personas_are_written_from_the_role_answer(tmp_path: Path) -> None:
+    """Персоны пишутся в колонки шаблона из ответа Business Analyst."""
+    write_run(tmp_path, _answers())
+
+    rows = _table((tmp_path / "personas.md").read_text(encoding="utf-8"))
+    header, first = rows[0], rows[1]
+
+    assert header[:3] == ["Персона", "Роль", "Контекст"]
+    assert first[0] == "P-1 «Студент»"
+    assert first[1] == "Студент: пишет конспекты лекций"
+    assert first[2] == "B2C"
+
+
+def test_jtbd_rows_are_written_from_the_role_answer(tmp_path: Path) -> None:
+    """Работы пишутся в колонки шаблона из ответа Business Analyst."""
+    write_run(tmp_path, _answers())
+
+    rows = _table((tmp_path / "jtbd.md").read_text(encoding="utf-8"))
+    header, first = rows[0], rows[1]
+
+    assert header[0] == "ID"
+    assert first[0] == "J-1"
+    assert first[1] == "P-1"
+    assert first[5] == "функц."
+
+
+def test_functional_requirements_keep_all_columns(tmp_path: Path) -> None:
+    """Функциональные требования пишутся во все колонки шаблона."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "functional-requirements.md").read_text(encoding="utf-8")
+    rows = _table(text)
+    header, first = rows[0], rows[1]
+
+    assert header == [
+        "ID",
+        "Требование",
+        "Источник",
+        "Приоритет",
+        "Статус",
+        "Владелец",
+        "Риск",
+        "Compliance",
+        "Версия",
+        "Критерий приёмки (BDD)",
+        "Негативный сценарий (BDD)",
+    ]
+    assert first[0] == "FR-1"
+    assert first[2] == "BR-1"
+    assert first[3] == "P0"
+    assert first[5] == "владелец продукта"
+    assert first[6] == "low"
+    assert first[7] == "GDPR Art.6"
+
+
+def test_acceptance_criteria_are_rendered_as_bdd(tmp_path: Path) -> None:
+    """Критерий приёмки собирается из id и Given/When/Then."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "functional-requirements.md").read_text(encoding="utf-8")
+    first = _table(text)[1]
+    criteria = first[9]
+
+    assert criteria.startswith("AC-1. Given ")
+    assert "When он вводит текст заметки и сохраняет" in criteria
+    assert "Then заметка сохранена и видна в списке" in criteria
+
+
+def test_negative_scenario_is_written(tmp_path: Path) -> None:
+    """Негативный сценарий — обязательная колонка, а не пустышка."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "functional-requirements.md").read_text(encoding="utf-8")
+    negative = _table(text)[1][10]
+
+    assert "AC-2" in negative
+    assert "Then" in negative
+
+
+def test_nonfunctional_requirements_carry_measure_and_method(tmp_path: Path) -> None:
+    """У NFR есть мера и метод проверки — без них прогон не проходит гейт."""
+    write_run(tmp_path, _answers())
+
+    rows = _table((tmp_path / "nonfunctional-requirements.md").read_text(encoding="utf-8"))
+    header, first = rows[0], rows[1]
+
+    assert header == ["ID", "Категория", "Требование", "Мера / Порог", "Метод проверки"]
+    assert first[0] == "NFR-1"
+    assert first[3]
+    assert first[4]
+
+
+def test_use_case_lists_are_joined(tmp_path: Path) -> None:
+    """Списки в ячейке склеиваются через точку с запятой."""
+    write_run(tmp_path, _answers())
+
+    first = _table((tmp_path / "use-cases.md").read_text(encoding="utf-8"))[1]
+
+    assert first[0] == "UC-1"
+    assert first[1] == "P-1"
+    assert ";" in first[4]
+
+
+def test_plan_is_copied_verbatim(tmp_path: Path) -> None:
+    """План Project Manager копируется как есть — он уже в формате `plan.json`."""
+    write_run(tmp_path, _answers())
+
+    plan = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+    assert plan["tasks"][0]["id"] == "T-1"
+    assert plan["planning"]["wbs"][0]["id"] == "WBS-1"
+
+
+def test_existing_file_is_not_overwritten(tmp_path: Path) -> None:
+    """Существующий артефакт не перезаписывается — как в scaffold."""
+    (tmp_path / "personas.md").write_text("# Персоны\n\nсвоё\n", encoding="utf-8")
+
+    write_run(tmp_path, _answers())
+
+    assert "своё" in (tmp_path / "personas.md").read_text(encoding="utf-8")
+
+
+def test_output_is_deterministic(tmp_path: Path) -> None:
+    """Два прогона дают одинаковые байты — иначе детерминизм не измерить."""
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    answers = _answers()
+
+    write_run(first, answers)
+    write_run(second, answers)
+
+    for name in ("personas.md", "jtbd.md", "functional-requirements.md", "plan.json"):
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+def test_risk_score_is_computed(tmp_path: Path) -> None:
+    """Риск = Likelihood × Impact: колонка не остаётся пустой."""
+    write_run(tmp_path, _answers())
+
+    rows = _table((tmp_path / "risk-register.md").read_text(encoding="utf-8"))
+    header, first = rows[0], rows[1]
+
+    assert header[4] == "Risk"
+    assert first[4]

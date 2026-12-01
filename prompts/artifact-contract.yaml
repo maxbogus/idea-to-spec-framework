@@ -1,0 +1,214 @@
+# Контракт артефактов прогона: какой ответ роли в какой файл попадает.
+#
+# Зачем. Сборщик артефактов (`scripts/idea_to_spec/artifact_writer.py`) берёт
+# JSON-ответы ролей и раскладывает их по файлам прогона. Без этого файла он
+# стал бы вторым источником правды: шаблоны в `templates/` молча разошлись бы
+# с тем, что пишет код, и расхождение заметил бы только человек, читающий
+# прогон. Тот же класс дефектов, что уже ловит `check_cross_refs` для схем
+# ответов ролей, — только для артефактов.
+#
+# Этот файл — источник правды. Проверка `scripts/check_artifact_contract.py`
+# сверяет его с тремя источниками, и любое расхождение — проблема:
+#
+# - `templates/*.md` — колонки таблиц шаблонов (сборщик обязан писать ровно
+#   эти колонки, иначе `check_run` не найдёт свои колонки, и прогон провалит
+#   проверку на формате, а не на содержании);
+# - `prompts/schemas.yaml` — поля верхнего уровня ответа роли (ответ без
+#   объявленного поля не переносится в артефакт);
+# - `prompts/roles/*.md` — JSON-пример формата ответа (объекты внутри
+#   массивов: их поля сборщик читает поимённо).
+#
+# Формат записи артефакта:
+#
+#   artifacts:
+#     - file: functional-requirements.md
+#       template: functional-requirements.md
+#       role: system-analyst
+#       anchor: "Функциональные требования"  # заголовок раздела с таблицей
+#       source: functional_requirements        # поле ответа роли
+#       columns:
+#         ID: id                                 # колонка → путь в объекте ответа
+#         Compliance: {path: compliance, format: list}
+#
+# `columns` — отображение «колонка таблицы → источник значения». Значение
+# либо строка (путь в объекте ответа, формат `text` по умолчанию), либо
+# объект с полями:
+#
+# - `path` — путь к значению в объекте ответа роли; через точку означает
+#   вложенный объект (`acceptance_criteria.0.given`), через `0` — элемент
+#   массива;
+# - `format` — как значение становится ячейкой: `text` (как есть), `list`
+#   (список склеивается через `; `), `bdd` (из объекта с `id`/`given`/`when`/
+#   `then` собирается строка критерия приёмки);
+# - `recipe` — имя способа сборки строки, если колонка выводится из нескольких
+#   источников (см. `recipes` ниже).
+#
+# Ограничения:
+#
+# - сборщик не достраивает недостающие поля: колонка, для которой в ответе
+#   роли нет значения, остаётся пустой, и это дефект ответа роли, а не повод
+#   выдумать данные («факт без источника — не факт»);
+# - матрица трассировки — производная: она собирается из требований и плана,
+#   а не пишется ролью; в контракте она помечена `derived: true`;
+# - `plan.json` — ответ Project Manager, копируется как есть.
+
+version: 1
+
+artifacts:
+  # ------------------------------------------------------------------ персоны
+  - file: personas.md
+    template: personas.md
+    role: business-analyst
+    anchor: "Персоны"
+    source: personas
+    columns:
+      Персона: {recipe: persona_cell}
+      Роль: role
+      Контекст: context
+      Задача: job
+      Что мешает: obstacle
+      Синтетика?: synthetic
+
+  # ---------------------------------------------------------------------- JTBD
+  - file: jtbd.md
+    template: jtbd.md
+    role: business-analyst
+    anchor: "Job stories"
+    source: jobs_to_be_done
+    columns:
+      ID: id
+      Персона: persona
+      Когда (ситуация): when
+      Хочу (мотивация): want
+      Чтобы (результат): so_that
+      "Тип: функц. / эмоц. / соц.": kind
+
+  # ------------------------------------------------------- бизнес-требования
+  - file: business-requirements.md
+    template: business-requirements.md
+    role: business-analyst
+    anchor: "Бизнес-требования"
+    source: business_requirements
+    sections:
+      - recipe: scope
+        role: business-analyst
+      - recipe: acceptance_criteria
+        role: business-analyst
+    columns:
+      ID: id
+      Требование: text
+      Источник: source
+      Статус: status
+      Владелец: owner
+
+  # -------------------------------------------------- функциональные требования
+  - file: functional-requirements.md
+    template: functional-requirements.md
+    role: system-analyst
+    anchor: "Функциональные требования"
+    source: functional_requirements
+    columns:
+      ID: id
+      Требование: text
+      Источник: source
+      Приоритет: priority
+      Статус: status
+      Владелец: owner
+      Риск: risk
+      Compliance: {path: compliance, format: list}
+      Версия: version
+      "Критерий приёмки (BDD)": {path: acceptance_criteria.0, format: bdd}
+      "Негативный сценарий (BDD)": {path: negative_scenario, format: bdd}
+
+  # ---------------------------------------------- нефункциональные требования
+  - file: nonfunctional-requirements.md
+    template: nonfunctional-requirements.md
+    role: system-analyst
+    anchor: "Нефункциональные требования"
+    source: nonfunctional_requirements
+    columns:
+      ID: id
+      Категория: category
+      Требование: text
+      "Мера / Порог": measure
+      "Метод проверки": method
+
+  # ---------------------------------------------------------------- use cases
+  - file: use-cases.md
+    template: use-cases.md
+    role: system-analyst
+    anchor: "Use cases"
+    source: use_cases
+    columns:
+      ID: id
+      Актор: actor
+      Цель: {recipe: goal_with_jobs}
+      Предусловие: {path: preconditions, format: list}
+      Шаги: {path: main_flow, format: list}
+      Постусловие: {path: postconditions, format: list}
+
+  # ------------------------------------------------------------ риск-реестр
+  - file: risk-register.md
+    template: risk-register.md
+    role: project-manager
+    anchor: "Risk Register"
+    source: risks
+    columns:
+      ID: id
+      Риск: description
+      Likelihood: likelihood
+      Impact: impact
+      Risk: {recipe: risk_score}
+      Владелец: owner
+      "Мера контроля": control
+
+  # ------------------------------------------------- матрица (производная)
+  - file: traceability-matrix.md
+    template: traceability-matrix.md
+    derived: true
+    recipe: matrix
+    anchor: "Traceability Matrix"
+    columns:
+      "Бизнес-цель": {recipe: goal}
+      Требование: {recipe: requirement_refs}
+      Спецификация: {recipe: spec_section}
+      "Критерий приёмки": {recipe: acceptance_criteria}
+      "Тест / компонент": {recipe: component}
+      "Задача (T-*)": {recipe: task}
+      "Коммит / тест": {recipe: evidence}
+      Статус: {recipe: coverage_status}
+
+  # ------------------------------------------- спецификация (собирается из двух ролей)
+  - file: spec.md
+    template: spec-template.md
+    derived: true
+    recipe: spec
+    sections:
+      - recipe: adr
+        role: architect
+      - recipe: data_section
+        role: system-analyst
+
+  # ----------------------------------------------------------- план (копия)
+  - file: plan.json
+    template: plan.json
+    role: project-manager
+    copy: true
+
+  # --------------------------------------------------- реестр вопросов (сводный)
+  - file: open-questions.md
+    template: open-questions.md
+    recipe: questions
+    anchor: "Открытые вопросы"
+    columns:
+      ID: {recipe: question_id}
+      Тема: {recipe: question_topic}
+      Вопрос: {recipe: question_text}
+      "Почему блокирует": {recipe: question_why}
+      "Кто отвечает": {recipe: question_owner}
+      Статус: {recipe: question_status}
+      "Закрыт на этапе": {recipe: question_stage}
+      "Источник ответа": {recipe: question_source}
+      "Что обновлено": {recipe: question_artifacts}
+      Переоткрывает: {recipe: question_reopens}
+

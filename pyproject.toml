@@ -105,4 +105,5 @@ addopts = "-ra --strict-markers --strict-config"
 markers = [
     "slow: long-running evaluation against a local LLM",
     "mock: deterministic replay without any LLM call",
+    "taskhub: round-trip with the TaskHub tracker (needs a sibling checkout)",
 ]

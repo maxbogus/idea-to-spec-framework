@@ -71,7 +71,16 @@
       "dod": ["unit tests", "code review", "deployed to staging"]
     }
   ],
-  "risks": [{"id": "R-1", "description": "...", "likelihood": "low|med|high", "impact": "low|med|high", "owner": "..."}],
+  "risks": [
+    {
+      "id": "R-1",
+      "description": "...",
+      "likelihood": "low|med|high",
+      "impact": "low|med|high",
+      "owner": "...",
+      "control": "мера контроля: что делаем, чтобы риск не наступил"
+    }
+  ],
   "roadmap": ["этап и результат"],
   "review_points": ["когда пересматриваем"],
   "open_questions": ["что блокирует следующий шаг"],

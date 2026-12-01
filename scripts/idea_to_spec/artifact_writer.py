@@ -1,0 +1,861 @@
+"""Сборщик артефактов: ответы ролей → файлы прогона.
+
+Зачем. До этого места связь «роль ответила → файл прогона заполнен» была
+только ручной: агент писал артефакты сам, и ничто не проверяло, что колонки
+таблицы совпадают с шаблоном. Сборщик закрывает этот разрыв и делает прогон
+воспроизводимым: те же ответы ролей дают те же файлы.
+
+Правила (из `prompts/artifact-contract.yaml` — источника правды):
+
+- колонки таблицы берутся из шаблона, а не из ответа роли: отвечает роль за
+  содержание, формат таблицы задаёт шаблон;
+- значения берутся по путям контракта; если путь не разрешился — ячейка
+  остаётся пустой, и это дефект ответа роли, а не повод выдумать данные
+  («факт без источника — не факт»);
+- матрица трассировки — производная: она собирается из требований и плана,
+  а не пишется ролью (правило «диаграмма — производная»);
+- файл, который уже есть, не перезаписывается: как в `scaffold-run.sh`,
+  история прогона не переписывается;
+- вывод детерминирован: порядок строк — по идентификатору.
+
+Запуск из кода: `write_run(run_dir, answers)`. Роли в `answers` — по именам из
+`prompts/schemas.yaml` (`business-analyst`, `system-analyst`, ...).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from idea_to_spec.paths import REPO_ROOT
+
+#: Контракт артефактов.
+CONTRACT_PATH = Path("prompts") / "artifact-contract.yaml"
+
+#: Каталог шаблонов.
+TEMPLATES_DIR = Path("templates")
+
+#: Разделы скоупа: подпись в шаблоне → ключ в `scope.prioritization`.
+SCOPE_SECTIONS: tuple[tuple[str, str], ...] = (
+    ("Must have (MVP)", "must_have"),
+    ("Should have", "should_have"),
+    ("Could have", "could_have"),
+    ("Won't have (сейчас)", "wont_have"),
+)
+
+#: Шкала риска: Likelihood × Impact.
+RISK_SCALE: dict[str, int] = {"low": 1, "med": 2, "medium": 2, "high": 3}
+
+#: Название риска по произведению шкал.
+RISK_NAMES: dict[int, str] = {1: "low", 2: "low", 3: "medium", 4: "medium", 6: "high", 9: "high"}
+
+
+def load_contract(root: Path = REPO_ROOT) -> Mapping[str, Any]:
+    """Прочитать контракт артефактов.
+
+    Args:
+        root: Корень репозитория.
+
+    Returns:
+        Разобранный контракт.
+    """
+
+    data = yaml.safe_load((root / CONTRACT_PATH).read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _resolve(container: object, path: str) -> tuple[bool, object]:
+    """Разрешить путь в объекте ответа роли.
+
+    Args:
+        container: Объект, в котором ищется путь.
+        path: Путь через точку (`acceptance_criteria.0.given`).
+
+    Returns:
+        Пара «найдено ли значение, значение».
+    """
+
+    node: object = container
+    for step in path.split("."):
+        if isinstance(node, dict) and step in node:
+            node = node[step]
+            continue
+        if isinstance(node, list) and step.isdigit():
+            index = int(step)
+            if index >= len(node):
+                return False, None
+            node = node[index]
+            continue
+        return False, None
+    return True, node
+
+
+def _cell_text(value: object) -> str:
+    """Привести значение к тексту ячейки.
+
+    Args:
+        value: Значение из ответа роли.
+
+    Returns:
+        Текст ячейки; пустая строка, если значения нет.
+    """
+
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "да" if value else "нет"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return value.strip()
+    return str(value)
+
+
+def _format_list(value: object) -> str:
+    """Склеить список в ячейку.
+
+    Args:
+        value: Список из ответа роли.
+
+    Returns:
+        Элементы через `; `.
+    """
+
+    if not isinstance(value, list):
+        return _cell_text(value)
+    return "; ".join(_cell_text(item) for item in value if _cell_text(item))
+
+
+def _format_bdd(value: object) -> str:
+    """Собрать критерий приёмки из объекта с `id` и Given/When/Then.
+
+    Маркеры `Given`, `When`, `Then` обязательны: `check_run` требует их в
+    ячейке для требования с высоким риском, и без них критерий нечем принять.
+
+    Args:
+        value: Объект критерия из ответа роли.
+
+    Returns:
+        Строка вида `AC-1. Given ..., When ..., Then ...`.
+    """
+
+    if not isinstance(value, dict):
+        return _cell_text(value)
+    parts: list[str] = []
+    for label, key in (("Given", "given"), ("When", "when"), ("Then", "then")):
+        text = _cell_text(value.get(key))
+        if text:
+            parts.append(f"{label} {text}")
+    body = ", ".join(parts)
+    identifier = _cell_text(value.get("id"))
+    if not body:
+        return identifier
+    return f"{identifier}. {body}" if identifier else body
+
+
+def _format_id_name(value: object) -> str:
+    """Собрать персону как `P-1 «Имя»`.
+
+    Args:
+        value: Объект персоны из ответа роли.
+
+    Returns:
+        Идентификатор и имя в одной ячейке.
+    """
+
+    if not isinstance(value, dict):
+        return _cell_text(value)
+    identifier = _cell_text(value.get("id"))
+    name = _cell_text(value.get("name"))
+    if identifier and name:
+        return f"{identifier} «{name}»"
+    return identifier or name
+
+
+def _format_risk_score(value: object) -> str:
+    """Посчитать риск как Likelihood × Impact.
+
+    Args:
+        value: Объект риска из ответа роли.
+
+    Returns:
+        Название риска (`low`/`medium`/`high`).
+    """
+
+    if not isinstance(value, dict):
+        return ""
+    likelihood = RISK_SCALE.get(_cell_text(value.get("likelihood")).lower(), 0)
+    impact = RISK_SCALE.get(_cell_text(value.get("impact")).lower(), 0)
+    if not likelihood or not impact:
+        return ""
+    return RISK_NAMES.get(likelihood * impact, "")
+
+
+def _format_goal_with_jobs(entry: Mapping[str, Any]) -> str:
+    """Собрать цель сценария вместе со ссылками на работы.
+
+    Связь use case → работа обязательна для гейта: без неё `check_run`
+    считает сценарий нетрассированным. Ссылка пишется в скобках, как в
+    эталонных прогонах: `создать заметку (J-1)`.
+
+    Args:
+        entry: Сценарий из ответа System Analyst.
+
+    Returns:
+        Текст ячейки.
+    """
+
+    goal = _cell_text(entry.get("goal"))
+    jobs = entry.get("jobs")
+    references = (
+        ", ".join(_cell_text(item) for item in jobs if _cell_text(item))
+        if isinstance(jobs, list)
+        else ""
+    )
+    if not references:
+        return goal
+    return f"{goal} ({references})" if goal else f"({references})"
+
+
+def _format_value(value: object, fmt: str) -> str:
+    """Отформатировать значение ответа роли по формату контракта.
+
+    Args:
+        value: Значение из ответа роли.
+        fmt: Формат (`text`, `list`, `bdd`, `id_name`).
+
+    Returns:
+        Текст ячейки.
+    """
+
+    if fmt == "list":
+        return _format_list(value)
+    if fmt == "bdd":
+        return _format_bdd(value)
+    if fmt == "id_name":
+        return _format_id_name(value)
+    return _cell_text(value)
+
+
+def _column_spec(column: Any) -> tuple[str | None, str, str | None]:
+    """Разобрать описание колонки контракта.
+
+    Args:
+        column: Значение из `columns` контракта.
+
+    Returns:
+        Кортеж `(путь, формат, рецепт)`.
+    """
+
+    if isinstance(column, str):
+        return column, "text", None
+    if isinstance(column, dict):
+        path = column.get("path")
+        recipe = column.get("recipe")
+        fmt = column.get("format", "text")
+        return (
+            str(path) if path is not None else None,
+            str(fmt),
+            str(recipe) if recipe is not None else None,
+        )
+    return None, "text", None
+
+
+def _render_row(entry: Mapping[str, Any], columns: Mapping[str, Any]) -> list[str]:
+    """Собрать строку таблицы из объекта ответа роли.
+
+    Args:
+        entry: Объект из массива ответа роли.
+        columns: Описание колонок из контракта.
+
+    Returns:
+        Список ячеек в порядке колонок контракта.
+    """
+
+    cells: list[str] = []
+    for description in columns.values():
+        path, fmt, recipe = _column_spec(description)
+        if recipe == "risk_score":
+            cells.append(_format_risk_score(entry))
+            continue
+        if recipe == "persona_cell":
+            cells.append(_format_id_name(entry))
+            continue
+        if recipe == "goal_with_jobs":
+            cells.append(_format_goal_with_jobs(entry))
+            continue
+        if path is None:
+            cells.append("")
+            continue
+        found, value = _resolve(entry, path)
+        cells.append(_format_value(value, fmt) if found else "")
+    return cells
+
+
+def _render_table(columns: Mapping[str, Any], rows: list[list[str]]) -> str:
+    """Собрать markdown-таблицу.
+
+    Args:
+        columns: Описание колонок из контракта (порядок задаёт порядок колонок).
+        rows: Строки таблицы.
+
+    Returns:
+        Текст таблицы с шапкой и разделителем.
+    """
+
+    header = list(columns)
+    lines = ["| " + " | ".join(header) + " |"]
+    lines.append("|" + "|".join(["---"] * len(header)) + "|")
+    for row in rows:
+        lines.append("| " + " | ".join(row) + " |")
+    return "\n".join(lines)
+
+
+def _sort_key(entry: Mapping[str, Any]) -> tuple[int, str]:
+    """Ключ сортировки строки: по числовой части идентификатора.
+
+    Args:
+        entry: Объект из массива ответа роли.
+
+    Returns:
+        Ключ сортировки (у идентификаторов без числа — в конце).
+    """
+
+    identifier = _cell_text(entry.get("id"))
+    digits = "".join(char for char in identifier if char.isdigit())
+    return (int(digits) if digits else 10**6, identifier)
+
+
+def _find_heading(lines: list[str], anchor: str) -> int:
+    """Найти заголовок раздела по имени.
+
+    Заголовок ищется по последнему уровню `#`: в шаблоне
+    `business-requirements.md` есть и `# Бизнес-требования` (документ), и
+    `## Бизнес-требования` (раздел с таблицей). Совпадение с документом
+    увело бы замену не в тот раздел.
+
+    Args:
+        lines: Строки файла.
+        anchor: Имя раздела.
+
+    Returns:
+        Индекс строки заголовка или -1, если раздела нет.
+    """
+
+    matches = [
+        index
+        for index, line in enumerate(lines)
+        if line.lstrip("#").strip() == anchor and line.lstrip().startswith("##")
+    ]
+    if matches:
+        return matches[0]
+    fallback = [index for index, line in enumerate(lines) if line.lstrip("#").strip() == anchor]
+    return fallback[0] if fallback else -1
+
+
+def _replace_table(text: str, anchor: str, table: str) -> str:
+    """Заменить таблицу в разделе шаблона.
+
+    Args:
+        text: Текст шаблона.
+        anchor: Заголовок раздела с таблицей.
+        table: Новая таблица.
+
+    Returns:
+        Текст с заменённой таблицей.
+    """
+
+    lines = text.splitlines()
+    heading = _find_heading(lines, anchor)
+    if heading < 0:
+        return text
+
+    first = -1
+    last = -1
+    for index in range(heading + 1, len(lines)):
+        if lines[index].strip().startswith("|"):
+            if first < 0:
+                first = index
+            last = index
+            continue
+        if first >= 0:
+            break
+    if first < 0:
+        return text
+    return "\n".join(lines[:first] + table.splitlines() + lines[last + 1 :])
+
+
+def _matrix_rows(
+    requirements: list[Mapping[str, Any]],
+    plan: Mapping[str, Any],
+) -> list[list[str]]:
+    """Собрать строки матрицы трассировки из требований и плана.
+
+    Матрица — производная: её не пишет ни одна роль. Строится из FR (с их
+    источником BR, критерием приёмки и статусом) и плана (задача `T-*`,
+    закрывающая требование).
+
+    Args:
+        requirements: Функциональные требования из ответа System Analyst.
+        plan: План из ответа Project Manager.
+
+    Returns:
+        Список строк матрицы.
+    """
+
+    tasks = plan.get("tasks")
+    task_list = (
+        [item for item in tasks if isinstance(item, Mapping)] if isinstance(tasks, list) else []
+    )
+
+    rows: list[list[str]] = []
+    for requirement in requirements:
+        identifier = _cell_text(requirement.get("id"))
+        if not identifier:
+            continue
+        source = _cell_text(requirement.get("source"))
+        criteria = requirement.get("acceptance_criteria")
+        criterion_id = ""
+        if isinstance(criteria, list) and criteria:
+            first = criteria[0]
+            if isinstance(first, Mapping):
+                criterion_id = _cell_text(first.get("id"))
+        status = _cell_text(requirement.get("status")) or "draft"
+
+        # Задача, закрывающая требование: первая по requirement_refs.
+        task_id = ""
+        for task in task_list:
+            refs = task.get("requirement_refs")
+            if isinstance(refs, list) and identifier in [str(ref) for ref in refs]:
+                task_id = _cell_text(task.get("id"))
+                break
+
+        rows.append(
+            [
+                f"G-1 {source}" if source else "G-1",
+                f"{source}, {identifier}" if source else identifier,
+                "§3",
+                criterion_id,
+                "",
+                task_id,
+                "",
+                status,
+            ]
+        )
+    return rows
+
+
+def _apply_scope(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить раздел «Приоритезация скоупа (MoSCoW)» из ответа роли.
+
+    В шаблоне этот раздел — буллеты с плейсхолдерами `BR-1…BR-4`. Если их не
+    заменить, `check_run` увидит в артефакте четыре неопределённых `BR-*` и
+    скажет, что они не покрыты требованием.
+
+    Args:
+        text: Текст шаблона.
+        answer: Ответ Business Analyst.
+
+    Returns:
+        Текст с заполненным разделом.
+    """
+
+    scope = answer.get("scope")
+    if not isinstance(scope, Mapping):
+        return text
+    prioritization = scope.get("prioritization")
+    if not isinstance(prioritization, Mapping):
+        return text
+
+    for label, key in SCOPE_SECTIONS:
+        entries = prioritization.get(key)
+        if not isinstance(entries, list):
+            continue
+        names = [_cell_text(item) for item in entries if _cell_text(item)]
+        # Пустая категория заменяется тоже: иначе в артефакте останутся
+        # плейсхолдеры `BR-2`, `BR-3`, `BR-4` из шаблона, и `check_run` увидит
+        # в них неопределённые требования.
+        replacement = f"- **{label}** — " + (", ".join(names) if names else "—")
+        text = re.sub(rf"- \*\*{re.escape(label)}\*\*[^\n]*", replacement, text)
+    return text
+
+
+def _apply_acceptance_criteria(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить раздел «Критерии приёмки» из ответа роли.
+
+    Args:
+        text: Текст шаблона.
+        answer: Ответ Business Analyst.
+
+    Returns:
+        Текст с заполненным разделом.
+    """
+
+    criteria = answer.get("acceptance_criteria")
+    if not isinstance(criteria, list) or not criteria:
+        return text
+
+    lines = ["## Критерии приёмки", "", "| ID | Критерий | Как проверить |", "|---|---|---|"]
+    for entry in criteria:
+        if not isinstance(entry, Mapping):
+            continue
+        identifier = _cell_text(entry.get("id"))
+        criterion = _cell_text(entry.get("text"))
+        if not identifier:
+            continue
+        lines.append(f"| {identifier} | {criterion} |  |")
+
+    lines.append("")
+    pattern = re.compile(r"## Критерии приёмки.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
+def _apply_data_section(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить раздел «6. Данные и безопасность» из ответа System Analyst.
+
+    Раздел обязателен, если требование затрагивает персональные данные:
+    `check_run` фиксирует «spec.md §6 не заполнен». Неизвестное записывается
+    явно («не определено — допущение»), а не выдумывается.
+
+    Args:
+        text: Текст шаблона.
+        answer: Ответ System Analyst.
+
+    Returns:
+        Текст с заполненным разделом.
+    """
+
+    data = answer.get("data")
+    if not isinstance(data, list) or not data:
+        return text
+
+    lines = [
+        "## 6. Данные и безопасность",
+        "",
+        "- **Классификация данных:** " + "; ".join(_cell_text(item) for item in data),
+        "- **Data residency (локализация):** не определено — допущение",
+        "- **Срок хранения и удаление:** не определено — допущение",
+        "- **Шифрование:** не определено — допущение",
+        "",
+        "### Сущности",
+        "",
+        "не определено — допущение",
+        "",
+    ]
+
+    pattern = re.compile(r"## 6\. Данные и безопасность.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
+def _write_spec(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[str]:
+    """Собрать спецификацию из ответов System Analyst и Architect.
+
+    Args:
+        run_dir: Каталог прогона.
+        answers: Ответы ролей.
+        root: Корень репозитория.
+
+    Returns:
+        Список написанных файлов.
+    """
+
+    template_path = root / TEMPLATES_DIR / "spec-template.md"
+    if not template_path.is_file():
+        return []
+    template_text = template_path.read_text(encoding="utf-8")
+
+    artifact: Mapping[str, Any] = {}
+    contract = load_contract(root)
+    artifacts = contract.get("artifacts")
+    if isinstance(artifacts, list):
+        for entry in artifacts:
+            if isinstance(entry, dict) and entry.get("recipe") == "spec":
+                artifact = entry
+                break
+
+    text = _apply_sections(template_text, artifact, answers)
+    if _write_artifact(run_dir / "spec.md", text, template_text):
+        return ["spec.md"]
+    return []
+
+
+def _apply_adr(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить раздел «10. ADR» спецификации из ответа Architect.
+
+    ADR обязателен: без него в `spec.md §10` остаётся шаблонная строка, и
+    `check_run` фиксирует «не указаны последствия решения» — то есть прогон
+    падает на формате, а не на содержании.
+
+    Args:
+        text: Текст шаблона.
+        answer: Ответ Architect.
+
+    Returns:
+        Текст с заполненным разделом.
+    """
+
+    decisions = answer.get("adr")
+    if not isinstance(decisions, list) or not decisions:
+        return text
+
+    lines = [
+        "## 10. ADR",
+        "",
+        "| ID | Решение | Контекст | Статус | Рассмотренные альтернативы (Pros/Cons) | Последствия |",
+        "|---|---|---|---|---|---|",
+    ]
+    for entry in decisions:
+        if not isinstance(entry, Mapping):
+            continue
+        identifier = _cell_text(entry.get("id"))
+        if not identifier:
+            continue
+        alternatives = entry.get("alternatives_considered")
+        rendered = (
+            "<br>".join(
+                f"{index}. {_cell_text(item)}" for index, item in enumerate(alternatives, 1)
+            )
+            if isinstance(alternatives, list)
+            else ""
+        )
+        lines.append(
+            f"| {identifier} | {_cell_text(entry.get('decision'))} "
+            f"| {_cell_text(entry.get('context'))} | {_cell_text(entry.get('status'))} "
+            f"| {rendered} | {_cell_text(entry.get('consequences'))} |"
+        )
+    lines.append("")
+
+    pattern = re.compile(r"## 10\. ADR.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
+def _apply_sections(
+    text: str,
+    artifact: Mapping[str, Any],
+    answers: Mapping[str, Any],
+) -> str:
+    """Применить рецепты разделов к тексту шаблона.
+
+    Рецепт раздела может требовать другую роль, чем та, что даёт таблицу:
+    ADR в `spec.md §10` пишет Architect, а данные в `§6` — System Analyst.
+    Роль рецепта объявлена в контракте (`sections[].role`).
+
+    Args:
+        text: Текст шаблона.
+        artifact: Запись контракта.
+        answers: Ответы ролей.
+
+    Returns:
+        Текст с заполненными разделами.
+    """
+
+    sections = artifact.get("sections")
+    if not isinstance(sections, list):
+        return text
+    for section in sections:
+        if not isinstance(section, Mapping):
+            continue
+        recipe = str(section.get("recipe") or "")
+        role = str(section.get("role") or "")
+        answer = _role_answer(answers, role) if role else {}
+        if recipe == "scope":
+            text = _apply_scope(text, answer)
+        elif recipe == "acceptance_criteria":
+            text = _apply_acceptance_criteria(text, answer)
+        elif recipe == "adr":
+            text = _apply_adr(text, answer)
+        elif recipe == "data_section":
+            text = _apply_data_section(text, answer)
+    return text
+
+
+def _write_matrix(
+    run_dir: Path,
+    answers: Mapping[str, Any],
+    root: Path,
+) -> list[str]:
+    """Собрать матрицу трассировки — производный артефакт.
+
+    Args:
+        run_dir: Каталог прогона.
+        answers: Ответы ролей.
+        root: Корень репозитория.
+
+    Returns:
+        Список написанных файлов.
+    """
+
+    requirements = _role_answer(answers, "system-analyst").get("functional_requirements")
+    plan = _role_answer(answers, "project-manager")
+    if not isinstance(requirements, list) or not plan:
+        return []
+
+    rows = _matrix_rows(
+        [item for item in requirements if isinstance(item, Mapping)],
+        plan,
+    )
+    if not rows:
+        return []
+
+    contract = load_contract(root)
+    artifacts = contract.get("artifacts")
+    columns: Mapping[str, Any] = {}
+    template_name = "traceability-matrix.md"
+    anchor = "Traceability Matrix"
+    if isinstance(artifacts, list):
+        for artifact in artifacts:
+            if not isinstance(artifact, dict):
+                continue
+            if artifact.get("recipe") != "matrix":
+                continue
+            raw_columns = artifact.get("columns")
+            if isinstance(raw_columns, dict):
+                columns = raw_columns
+            template_name = str(artifact.get("template") or template_name)
+            anchor = str(artifact.get("anchor") or anchor)
+    if not columns:
+        return []
+
+    template_path = root / TEMPLATES_DIR / template_name
+    if not template_path.is_file():
+        return []
+    template_text = template_path.read_text(encoding="utf-8")
+    table = _render_table(columns, rows)
+    text = _replace_table(template_text, anchor, table)
+    if _write_artifact(run_dir / "traceability-matrix.md", text, template_text):
+        return ["traceability-matrix.md"]
+    return []
+
+
+def _write_artifact(path: Path, text: str, template_text: str) -> bool:
+    """Записать артефакт, если он ещё не заполнен.
+
+    Файл считается незаполненным, если его содержимое совпадает с шаблоном:
+    каркас (`scaffold-run.sh`) разворачивает шаблоны, и сборщик заполняет их
+    поверх. Заполненный артефакт — не трогаем: история прогона не
+    переписывается (то же правило, что в scaffold для манифеста источников).
+
+    Args:
+        path: Путь файла.
+        text: Новое содержимое.
+        template_text: Содержимое шаблона (эталон «незаполненности»).
+
+    Returns:
+        True, если файл записан; False, если его не трогали.
+    """
+
+    if path.exists():
+        current = path.read_text(encoding="utf-8")
+        if current != template_text:
+            return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return True
+
+
+def _role_answer(answers: Mapping[str, Any], role: str) -> Mapping[str, Any]:
+    """Взять ответ роли.
+
+    Args:
+        answers: Ответы ролей по именам.
+        role: Имя роли.
+
+    Returns:
+        Ответ роли (пустой, если роли нет).
+    """
+
+    value = answers.get(role)
+    return value if isinstance(value, Mapping) else {}
+
+
+def write_run(
+    run_dir: Path,
+    answers: Mapping[str, Any],
+    root: Path = REPO_ROOT,
+) -> list[str]:
+    """Разложить ответы ролей по файлам прогона.
+
+    Args:
+        run_dir: Каталог прогона (`output/<run-id>`).
+        answers: Ответы ролей по именам из `prompts/schemas.yaml`.
+        root: Корень репозитория (шаблоны и контракт).
+
+    Returns:
+        Список написанных файлов (пустой, если ничего не записано).
+    """
+
+    contract = load_contract(root)
+    artifacts = contract.get("artifacts")
+    if not isinstance(artifacts, list):
+        return []
+
+    written: list[str] = []
+    for artifact in artifacts:
+        if not isinstance(artifact, dict):
+            continue
+        file_name = str(artifact.get("file") or "")
+        template_name = str(artifact.get("template") or "")
+        if not file_name or not template_name:
+            continue
+        template_path = root / TEMPLATES_DIR / template_name
+        if not template_path.is_file():
+            continue
+        target = run_dir / file_name
+
+        template_text = template_path.read_text(encoding="utf-8")
+        if artifact.get("copy"):
+            source = _role_answer(answers, str(artifact.get("role") or ""))
+            if not source:
+                continue
+            payload = json.dumps(source, ensure_ascii=False, indent=2) + "\n"
+            if _write_artifact(target, payload, template_text):
+                written.append(file_name)
+            continue
+
+        if artifact.get("derived") or artifact.get("recipe"):
+            if artifact.get("recipe") == "matrix":
+                written.extend(_write_matrix(run_dir, answers, root))
+            elif artifact.get("recipe") == "spec":
+                written.extend(_write_spec(run_dir, answers, root))
+            continue
+
+        role = str(artifact.get("role") or "")
+        source_field = str(artifact.get("source") or "")
+        answer = _role_answer(answers, role)
+        entries = answer.get(source_field)
+        if not isinstance(entries, list):
+            continue
+        columns = artifact.get("columns")
+        if not isinstance(columns, dict) or not columns:
+            continue
+
+        rows = [
+            _render_row(entry, columns)
+            for entry in sorted(
+                (item for item in entries if isinstance(item, Mapping)),
+                key=_sort_key,
+            )
+        ]
+        if not rows:
+            continue
+        table = _render_table(columns, rows)
+        text = _replace_table(
+            template_text,
+            str(artifact.get("anchor") or ""),
+            table,
+        )
+        text = _apply_sections(text, artifact, answers)
+        if _write_artifact(target, text, template_text):
+            written.append(file_name)
+    return written

@@ -42,9 +42,29 @@
 
 ```json
 {
-  "personas": [{"id": "P-1", "name": "имя персоны", "context": "в каком контуре"}],
+  "personas": [
+    {
+      "id": "P-1",
+      "name": "имя персоны",
+      "role": "роль или должность персоны",
+      "context": "в каком контуре",
+      "job": "задача, которую решает персона",
+      "obstacle": "что мешает её решить",
+      "synthetic": "да|нет"
+    }
+  ],
   "contour": "B2C|B2B|B2G",
-  "jobs_to_be_done": [{"id": "J-1", "persona": "P-1", "when": "...", "want": "...", "so_that": "...", "success_metric": "..."}],
+  "jobs_to_be_done": [
+    {
+      "id": "J-1",
+      "persona": "P-1",
+      "when": "...",
+      "want": "...",
+      "so_that": "...",
+      "kind": "функц.|эмоц.|соц.",
+      "success_metric": "..."
+    }
+  ],
   "as_is": "как устроено сейчас",
   "to_be": "как должно быть + измеримые критерии",
   "business_requirements": [
