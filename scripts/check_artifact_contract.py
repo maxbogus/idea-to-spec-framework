@@ -29,7 +29,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 import yaml
 
@@ -59,6 +59,17 @@ KNOWN_FORMATS = frozenset({"text", "list", "bdd", "id_name"})
 #: «кто пишет» не объявлено, машина не различает «собрано» и «осталось
 #: шаблоном», и артефакт может молча остаться пустым (F053).
 KNOWN_PRODUCERS = frozenset({"collector", "agent", "subagent"})
+
+class CoverageReport(TypedDict):
+    """Метрика покрытия полей ответа ролей (TRUST-0.1)."""
+
+    covered: int
+    total: int
+    percent: float
+    uncovered: list[str]
+    debts: int
+    by_role: dict[str, dict[str, int]]
+
 
 #: Рецепты ячейки: имя → поля объекта ответа, которые рецепт читает.
 #:
@@ -728,6 +739,79 @@ def _check_field_coverage(
     return problems
 
 
+def coverage_report(
+    contract: dict[str, Any],
+    schema_fields: dict[str, set[str]],
+) -> CoverageReport:
+    """Посчитать покрытие полей ответа ролей артефактами.
+
+    Зачем. Покрытие — единственное число, на котором держится клейм
+    «проверяемая спецификация», и до этой метрики оно жило только в тексте:
+    в docstring, в HANDOFF и в таблице слоя D стояли три разных числа (F064).
+
+    Args:
+        contract: Разобранный контракт артефактов.
+        schema_fields: Поля верхнего уровня ответа каждой роли.
+
+    Returns:
+        Отображение с ключами `covered`, `total`, `percent`, `uncovered`,
+        `debts` и `by_role` (по ролям).
+    """
+
+    covered = _covered_fields(contract, schema_fields)
+    by_role: dict[str, dict[str, int]] = {}
+    uncovered: list[str] = []
+    total = 0
+    covered_count = 0
+    for role in sorted(schema_fields):
+        fields = schema_fields[role]
+        have = fields & covered.get(role, set())
+        by_role[role] = {"covered": len(have), "total": len(fields)}
+        total += len(fields)
+        covered_count += len(have)
+        uncovered.extend(f"{role}.{field}" for field in sorted(fields - have))
+    _, debts, _ = _dropped_declarations(contract)
+    percent = round(100.0 * covered_count / total, 1) if total else 0.0
+    return {
+        "covered": covered_count,
+        "total": total,
+        "percent": percent,
+        "uncovered": uncovered,
+        "debts": len(debts),
+        "by_role": by_role,
+    }
+
+
+def check_coverage_threshold(
+    contract: dict[str, Any],
+    report: CoverageReport,
+) -> list[str]:
+    """Проверить, что покрытие не упало ниже объявленного порога.
+
+    Args:
+        contract: Разобранный контракт артефактов (порог — ключ `coverage`).
+        report: Результат `coverage_report`.
+
+    Returns:
+        Список проблем (пустой, если покрытие не ниже порога).
+    """
+
+    raw = contract.get("coverage")
+    minimum = raw.get("min_covered") if isinstance(raw, dict) else None
+    if minimum is None:
+        return [
+            "coverage: не объявлен порог `min_covered` — метрика покрытия без "
+            "порога остаётся наблюдением, а не гейтом"
+        ]
+    covered = report["covered"]
+    if covered < int(minimum):
+        return [
+            f"покрытие полей упало: {covered} < {minimum} — поле ответа роли "
+            "перестало вести в артефакт либо объявление снято без замены"
+        ]
+    return []
+
+
 def check_all(root: Path = REPO_ROOT) -> list[str]:
     """Проверить контракт артефактов целиком.
 
@@ -763,6 +847,7 @@ def check_all(root: Path = REPO_ROOT) -> list[str]:
         problems.extend(check_artifact(artifact, root, schema_fields))
 
     problems.extend(_check_field_coverage(contract, schema_fields))
+    problems.extend(check_coverage_threshold(contract, coverage_report(contract, schema_fields)))
     return problems
 
 
@@ -777,14 +862,41 @@ def main(argv: list[str] | None = None) -> int:
     """
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="машинный выход: schema_version, ok, coverage, problems",
+    )
+    args = parser.parse_args(argv)
 
     try:
         problems = check_all(REPO_ROOT)
+        contract = load_contract(REPO_ROOT / CONTRACT_PATH)
+        report = coverage_report(contract, _schema_fields(REPO_ROOT))
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"check-artifact-contract: FAILED — {error}", file=sys.stderr)
         return 1
 
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "schema_version": "1",
+                    "ok": not problems,
+                    "coverage": report,
+                    "problems": problems,
+                },
+                ensure_ascii=False,
+            )
+        )
+        return 0 if not problems else 1
+
+    # Метрика печатается всегда, даже при падении: порог без числа, к которому
+    # он относится, читателю ничего не говорит.
+    print(
+        f"покрытие полей: {report['covered']}/{report['total']} "
+        f"({report['percent']}%), долгов объявлено: {report['debts']}"
+    )
     if problems:
         print("check-artifact-contract: FAILED")
         for problem in problems:
