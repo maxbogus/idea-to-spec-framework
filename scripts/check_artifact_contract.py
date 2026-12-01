@@ -34,6 +34,7 @@ from typing import Any
 import yaml
 
 from idea_to_spec.paths import REPO_ROOT
+from idea_to_spec.recipes import recipe_problems
 
 #: Контракт артефактов.
 CONTRACT_PATH = Path("prompts") / "artifact-contract.yaml"
@@ -50,14 +51,29 @@ ROLES_DIR = Path("prompts") / "roles"
 #: Форматы значения в ячейке.
 KNOWN_FORMATS = frozenset({"text", "list", "bdd", "id_name"})
 
-#: Рецепты: имя → поля объекта ответа, которые рецепт читает.
+#: Рецепты ячейки: имя → поля объекта ответа, которые рецепт читает.
+#:
+#: Это рецепты **ячейки** (способ собрать значение одной клетки), а не
+#: рецепты артефакта (способ собрать целый файл). Последние живут в
+#: `idea_to_spec.recipes` — там же проверяется, что писатель их умеет.
 #:
 #: `risk_score` — Likelihood и Impact, из них считается риск; `persona_cell` —
 #: идентификатор и имя, из них собирается `P-1 «Имя»`.
-RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
+CELL_RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "risk_score": ("likelihood", "impact"),
     "persona_cell": ("id", "name"),
     "goal_with_jobs": ("goal", "jobs"),
+    # Рецепты ячеек реестра вопросов: поля строки реестра.
+    "question_id": ("id",),
+    "question_topic": ("topic",),
+    "question_text": ("question",),
+    "question_why": ("why",),
+    "question_owner": ("owner",),
+    "question_status": ("status",),
+    "question_stage": ("stage",),
+    "question_source": ("source",),
+    "question_artifacts": ("artifacts",),
+    "question_reopens": ("reopens",),
 }
 
 #: Поля, которые обязаны быть у объекта для каждого формата.
@@ -276,6 +292,13 @@ def check_artifact(
     artifact_recipe = str(artifact.get("recipe") or "")
     derived = bool(artifact.get("derived"))
 
+    # Рецепт: объявлен ли он и умеет ли его писатель. Имя рецепта — часть
+    # контракта, поэтому проверяется здесь, а не внутри писателя: иначе
+    # расхождение заметит только человек, читающий прогон (F045).
+    if artifact_recipe:
+        for recipe_problem in recipe_problems(artifact_recipe):
+            problems.append(f"{file_name}: {recipe_problem}")
+
     # Копия ответа роли (plan.json) — целиком, без разбора колонок.
     if copy:
         if not role:
@@ -360,7 +383,7 @@ def check_artifact(
                         )
                     if column_path is None or column_recipe is not None:
                         # Рецепт читает поля объекта — они тоже должны быть объявлены.
-                        for required in RECIPE_FIELDS.get(column_recipe or "", ()):
+                        for required in CELL_RECIPE_FIELDS.get(column_recipe or "", ()):
                             if required not in first:
                                 problems.append(
                                     f"{file_name}: рецепт «{column_recipe}» читает поле «{required}», "

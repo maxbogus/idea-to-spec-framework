@@ -110,6 +110,65 @@ def test_jtbd_rows_are_written_from_the_role_answer(tmp_path: Path) -> None:
     assert first[5] == "функц."
 
 
+def test_open_questions_registry_is_written(tmp_path: Path) -> None:
+    """Реестр вопросов пишется из `open_questions` ответов ролей (F045).
+
+    До реестра рецептов объявленный `recipe: questions` молча пропускался:
+    файл оставался шаблонным, и вопросы из ответов ролей никуда не попадали.
+    """
+
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "open-questions.md").read_text(encoding="utf-8")
+    rows = _table(text)
+    header, first = rows[0], rows[1]
+
+    assert header == [
+        "ID",
+        "Тема",
+        "Вопрос",
+        "Почему блокирует",
+        "Кто отвечает",
+        "Статус",
+        "Закрыт на этапе",
+        "Источник ответа",
+        "Что обновлено",
+        "Переоткрывает",
+    ]
+    assert first[0] == "Q-1"
+    assert first[2], "вопрос должен быть записан из ответа роли"
+    assert first[5] in {"открыт", "допущение", "закрыт"}
+
+
+def test_open_questions_are_deduplicated(tmp_path: Path) -> None:
+    """Один и тот же вопрос из двух ролей — одна строка реестра.
+
+    `product-manager` и `business-analyst` спрашивают одно и то же; реестр
+    без дедупликации показал бы вопрос дважды, и `check_run` счёл бы это
+    повтором темы.
+    """
+
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "open-questions.md").read_text(encoding="utf-8")
+    questions = [row[2] for row in _rows(text)[1:] if len(row) > 2 and row[2]]
+
+    assert len(questions) == len(set(questions)), "вопрос повторяется в реестре"
+
+
+def test_questions_recipe_is_not_a_noop(tmp_path: Path) -> None:
+    """Рецепт `questions` заполняет файл, а не оставляет шаблон."""
+
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "open-questions.md").read_text(encoding="utf-8")
+    template = (
+        Path(__file__).resolve().parent.parent / "templates" / "open-questions.md"
+    ).read_text(encoding="utf-8")
+
+    assert text != template, "open-questions.md остался шаблоном"
+
+
 def test_functional_requirements_keep_all_columns(tmp_path: Path) -> None:
     """Функциональные требования пишутся во все колонки шаблона."""
     write_run(tmp_path, _answers())

@@ -44,7 +44,7 @@ framework/
 ├── templates/              артефакты, .mmd, .bpmn, regional/
 ├── eval/                   кейсы и конфиги promptfoo
 ├── scripts/                scaffold, render, check_*, eval-обвязка
-│   └─ idea_to_spec/        сборщик артефактов и общие модули
+│   └─ idea_to_spec/        сборщик артефактов, реестр рецептов и общие модули
 ├── tests/                  pytest-контракты
 ├── output/                 проверенные прогоны-примеры
 ├── plan/                   рабочий план (не уезжает в колесо и в экспорт)

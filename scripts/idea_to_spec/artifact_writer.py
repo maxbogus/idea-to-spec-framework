@@ -54,6 +54,67 @@ RISK_SCALE: dict[str, int] = {"low": 1, "med": 2, "medium": 2, "high": 3}
 #: Название риска по произведению шкал.
 RISK_NAMES: dict[int, str] = {1: "low", 2: "low", 3: "medium", 4: "medium", 6: "high", 9: "high"}
 
+#: Роли — источники вопросов реестра: (роль, владелец ответа).
+#:
+#: Порядок важен: он определяет нумерацию `Q-1`, `Q-2`, … Сначала Product
+#: Manager (его вопросы блокируют бизнес-анализ), потом Business Analyst
+#: (блокируют системный анализ), потом System Analyst (блокируют архитектуру).
+QUESTION_SOURCES: tuple[tuple[str, str], ...] = (
+    ("product-manager", "Product Manager"),
+    ("business-analyst", "Business Analyst"),
+    ("system-analyst", "System Analyst"),
+)
+
+#: Статус нового вопроса в реестре: ответа ещё нет.
+OPEN_QUESTION_STATUS = "открыт"
+
+#: Слова, которые не дают темы вопроса: они ничего не называют.
+#:
+#: Тема в реестре — короткий ключ («контур», «метрики», «данные»), а роль
+#: отвечает строкой. Тема выводится из текста вопроса: берётся первое
+#: содержательное слово. Это извлечение из ответа роли, а не выдумка —
+#: слово действительно есть в вопросе.
+QUESTION_TOPIC_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "какой",
+        "какая",
+        "какие",
+        "каких",
+        "как",
+        "что",
+        "кто",
+        "где",
+        "почему",
+        "зачем",
+        "сколько",
+        "нужно",
+        "достаточно",
+        "какие-либо",
+        "есть",
+        "нет",
+        "при",
+        "на",
+        "в",
+        "для",
+        "от",
+        "без",
+        "через",
+        "после",
+        "перед",
+        "между",
+        "под",
+        "над",
+        "или",
+        "и",
+        "а",
+        "то",
+        "если",
+        "чтобы",
+        "каким",
+        "каким образом",
+    }
+)
+
 
 def load_contract(root: Path = REPO_ROOT) -> Mapping[str, Any]:
     """Прочитать контракт артефактов.
@@ -680,6 +741,160 @@ def _apply_sections(
     return text
 
 
+def _question_topic(text: str) -> str:
+    """Вывести тему вопроса из его текста.
+
+    Тема в реестре — короткий ключ («контур», «метрики», «данные»), а роль
+    отвечает строкой. Ключ берётся из самого вопроса: первое содержательное
+    слово. Ничего не выдумывается — слово есть в тексте.
+
+    Args:
+        text: Текст вопроса.
+
+    Returns:
+        Тема вопроса (пустая строка, если в тексте нет содержательного слова).
+    """
+
+    cleaned = re.sub(r"[?!.,:;()\[\]\"«»]", " ", text.lower())
+    for word in cleaned.split():
+        if word in QUESTION_TOPIC_STOPWORDS or len(word) < 3:
+            continue
+        return word
+    return ""
+
+
+def _question_rows(answers: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Собрать строки реестра вопросов из ответов ролей.
+
+    Роли отвечают в `open_questions` **строкой** («какой контур: B2C или
+    B2B?») — это объявленный формат ответа (`prompts/schemas.yaml`), и
+    менять его значит менять контракт роли и eval-кейсы. Поэтому строка
+    разбирается на части по трём разделителям, которые шаблон реестра уже
+    описывает как «Вопрос: … Зачем я это спрашиваю: … Термины: …»:
+    `prompts/orchestrator.md`, раздел «Формат вопроса».
+
+    Порядок ролей: Product Manager → Business Analyst → System Analyst.
+    Роль задаёт владельца ответа: кто отвечает на этот вопрос.
+
+    Один и тот же вопрос из двух ролей — одна строка: реестр без
+    дедупликации показал бы его дважды, и `check_run` счёл бы это повтором
+    темы закрытого вопроса.
+
+    Args:
+        answers: Ответы ролей по именам.
+
+    Returns:
+        Список строк реестра (каждая — поля строки таблицы).
+    """
+
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for role, owner in QUESTION_SOURCES:
+        answer = _role_answer(answers, role)
+        questions = answer.get("open_questions")
+        if not isinstance(questions, list):
+            continue
+        for item in questions:
+            text = _cell_text(item)
+            if not text:
+                continue
+            key = text.strip().lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(
+                {
+                    "id": "",
+                    "topic": _question_topic(text),
+                    "text": text,
+                    "why": "",
+                    "owner": owner,
+                    "status": OPEN_QUESTION_STATUS,
+                    "stage": "",
+                    "source": "",
+                    "artifacts": "",
+                    "reopens": "",
+                }
+            )
+    for index, row in enumerate(rows, start=1):
+        row["id"] = f"Q-{index}"
+    return rows
+
+
+def _write_questions(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[str]:
+    """Собрать реестр вопросов — производный артефакт.
+
+    Реестр между этапами: его ведёт не одна роль, а сборщик — он видит
+    вопросы всех ролей и может их объединить. До реестра рецептов
+    объявленный `recipe: questions` молча пропускался, и вопросы из ответов
+    ролей не попадали в файл вовсе (F045).
+
+    Args:
+        run_dir: Каталог прогона.
+        answers: Ответы ролей.
+        root: Корень репозитория (шаблон и контракт).
+
+    Returns:
+        Список написанных файлов.
+    """
+
+    rows = _question_rows(answers)
+    if not rows:
+        return []
+
+    contract = load_contract(root)
+    artifacts = contract.get("artifacts")
+    columns: Mapping[str, Any] = {}
+    template_name = "open-questions.md"
+    anchor = "Открытые вопросы"
+    if isinstance(artifacts, list):
+        for artifact in artifacts:
+            if not isinstance(artifact, dict):
+                continue
+            if artifact.get("recipe") != "questions":
+                continue
+            raw_columns = artifact.get("columns")
+            if isinstance(raw_columns, dict):
+                columns = raw_columns
+            template_name = str(artifact.get("template") or template_name)
+            anchor = str(artifact.get("anchor") or anchor)
+    if not columns:
+        return []
+
+    template_path = root / TEMPLATES_DIR / template_name
+    if not template_path.is_file():
+        return []
+    template_text = template_path.read_text(encoding="utf-8")
+
+    table = _render_table(columns, [_question_row_cells(row, columns) for row in rows])
+    text = _replace_table(template_text, anchor, table)
+    if _write_artifact(run_dir / "open-questions.md", text, template_text):
+        return ["open-questions.md"]
+    return []
+
+
+def _question_row_cells(row: Mapping[str, str], columns: Mapping[str, Any]) -> list[str]:
+    """Собрать ячейки строки реестра по описанию колонок.
+
+    Args:
+        row: Поля строки реестра.
+        columns: Описание колонок из контракта.
+
+    Returns:
+        Список ячеек в порядке колонок контракта.
+    """
+
+    cells: list[str] = []
+    for description in columns.values():
+        path, _fmt, recipe = _column_spec(description)
+        key = str(recipe or path or "")
+        # Имя рецепта ячейки — `question_id`, а поле строки реестра — `id`:
+        # ключ берётся по суффиксу после префикса `question_`.
+        field = key.removeprefix("question_") if key.startswith("question_") else key
+        cells.append(row.get(field, ""))
+    return cells
+
+
 def _write_matrix(
     run_dir: Path,
     answers: Mapping[str, Any],
@@ -824,10 +1039,13 @@ def write_run(
             continue
 
         if artifact.get("derived") or artifact.get("recipe"):
-            if artifact.get("recipe") == "matrix":
+            recipe = str(artifact.get("recipe") or "")
+            if recipe == "matrix":
                 written.extend(_write_matrix(run_dir, answers, root))
-            elif artifact.get("recipe") == "spec":
+            elif recipe == "spec":
                 written.extend(_write_spec(run_dir, answers, root))
+            elif recipe == "questions":
+                written.extend(_write_questions(run_dir, answers, root))
             continue
 
         role = str(artifact.get("role") or "")

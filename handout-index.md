@@ -16,7 +16,7 @@
 
 | Роль | Промпт | Методы (навыки) | Скилы | Артефакты | Гейт |
 |---|---|---|---|---|---|
-| Оркестратор | `prompts/orchestrator.md` | все (диспетчер) | все (диспетчер) | `brief.md`, `open-questions.md`, `run-report.md` (итоговый отчёт, в т.ч. «Метрики прогона»), `sources/README.md` (контракт папки источников, эталон — `templates/sources-readme.md`) | — |
+| Оркестратор | `prompts/orchestrator.md` | все (диспетчер) | все (диспетчер) | `brief.md`, `open-questions.md` (реестр: сборщик сводит `open_questions` ролей — Product Manager, Business Analyst, System Analyst — в один список; тема выводится из текста вопроса), `run-report.md` (итоговый отчёт, в т.ч. «Метрики прогона»), `sources/README.md` (контракт папки источников, эталон — `templates/sources-readme.md`) | — |
 | Product Manager | `prompts/roles/product-manager.md` | `variants.md`, `strategy-and-verification.md`, `decision-keeper.md` | `collect-sources.md`, `analyze-data.md` | `business-requirements.md` (ценность, варианты, OST, приоритизация, PMF, GTM), `sources/manifest.jsonl` + `sources/raw/` (источники и их происхождение) | BA-gate |
 | Business Analyst | `prompts/roles/business-analyst.md` | `fact-hypothesis-forecast.md` | `mock-respondents.md`, `collect-sources.md` | `personas.md`, `jtbd.md`, `business-requirements.md` (scope по MoSCoW, конкурентный анализ, privacy impact), `sources/manifest.jsonl` + `sources/raw/` (источники и их происхождение) | BA-gate |
 | System Analyst | `prompts/roles/system-analyst.md` | `fact-hypothesis-forecast.md` | `detect-contradictions.md`, `analyze-data.md`, `quantify-nfr.md`, `define-acceptance.md`, `diagram-generation.md` | `use-cases.md`, `functional-requirements.md` (BDD-AC, compliance, threat model), `nonfunctional-requirements.md`, `spec.md`, `diagrams/use-case.mmd`, `sequence.mmd`, `er.mmd`, `dfd-context.mmd`, `dfd-level1.mmd`, `dfd-level2.mmd`, `dfd-level3.mmd` | SA-gate |
@@ -25,7 +25,7 @@
 | Project Manager | `prompts/roles/project-manager.md` | `decision-keeper.md`, `strategy-and-verification.md` | `analyze-data.md`, `diagram-generation.md` | `traceability-matrix.md` (задача `T-*` → `FR-*`/`BR-*` → статус покрытия), `risk-register.md`, `human-oversight-plan.md`, WBS / critical path / buffer, `diagrams/gantt.mmd` | Spec-gate |
 | Fact-check (субагент) | `subagents/fact-check.md` | `fact-hypothesis-forecast.md` | — | `validation-report.md`, `hallucination-log.md` | Spec-gate |
 | Критик (субагент) | `subagents/requirements-critic.md` | — | `detect-contradictions.md` | раздел «Качество и полнота» в `validation-report.md`, `open-questions.md` | Spec-gate |
-| Гейт (роль) | `prompts/roles/gate-reviewer.md` | — | — | `checks[]` по чеклисту в `validation-report.md` §«Гейты» | BA-gate / SA-gate / Spec-gate |
+| Гейт (роль) | `prompts/roles/gate-reviewer.md` | — | — | `checks[]` по чеклисту в `validation-report.md` §«Гейты»; ответ роли — источник вердикта, сборщик (`scripts/idea_to_spec/artifact_writer.py`, рецепт `gates`) переносит его в файл прогона | BA-gate / SA-gate / Spec-gate |
 
 ## Региональные чек-листы
 
