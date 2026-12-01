@@ -77,18 +77,27 @@ ITSF не заводим: иначе у тула и у CLI появятся дв
 
 | Тул | Вызывает | Ответ |
 |---|---|---|
-| `itsf_list_runs` | `make list-runs` | `[{run_id, path, artifacts, gates}]` |
-| `itsf_check_run` | `make check-run RUN=<id>` | `{run_id, ok, problems[]}` |
-| `itsf_build_run` | `make scaffold RUN=<id>` + сборщик | `{run_id, written[]}` |
-| `itsf_export_taskhub` | `make taskhub-export RUN=<id> DEST=…` | `{run_id, dest, requirements, tasks, containers}` |
-| `itsf_gate_verdict` | `make check-gate FILE=…` | `{gate, status, missing[], return_to}` |
+| `itsf_list_runs` | `make list-runs` | `{ok, out_root, run_count, runs[]}` |
+| `itsf_check_run` | `make check-run RUN=<id>` | `{ok, run_id, problem_count, problems[]}` |
+| `itsf_build_run` | `make scaffold RUN=<id>` | `{ok, run_id, path, created_count, skipped_count, created[]}` |
+| `itsf_export_taskhub` | `make taskhub-export RUN=<id> DEST=…` | `{ok, run_id, dest, requirements, tasks, containers, problem_count, problems[], warnings[]}` |
+| `itsf_gate_verdict` | `make check-gate FILE=…` | `{ok, gate, status, problem_count, missing[], return_to, problems[]}` |
 
 Правила контракта:
 
 - путь прогона — параметр, не константа;
 - ошибка — структурированная (`ok: false`, `problems[]`), а не исключение
   наружу: агент читает результат, а не ловит traceback;
+- счётчик всегда едет со своим списком: `run_count` рядом с `runs[]`,
+  `problem_count` рядом с `problems[]`;
+- формат разбора stdout — часть контракта: четыре команды из пяти печатают
+  для человека, а не JSON (подробности — в карточке M-0.2);
 - каждый тул документируется в `docs/AGENT_API.md` рядом с существующими.
+
+Полная спецификация — в `docs/AGENT_API.md` репозитория TaskHub. Контракт
+проверяется тестом: `uv run pytest tests/test_itsf_contract.py` (согласованность
+документации, кейсов и реализации) и `make eval-mock-itsf` (исполнимость
+набора). Реальные вызовы — `make eval-itsf`, они появятся после M-0.3.
 
 ## Порядок работ
 
@@ -108,8 +117,8 @@ eval-контрактом, регистрировать его в registry не�
 
 | ID | Задача | ч | Зависит |
 |---|---|---:|---|
-| M-0.1 | Карточки плана и импорт в TaskHub | 1 | — |
-| M-0.2 | Контракт ITSF-тулов | 2 | M-0.1 |
+| M-0.1 | Карточки плана и импорт в TaskHub | 1 | — ✅ |
+| M-0.2 | Контракт ITSF-тулов | 2 | M-0.1 ✅ |
 | M-0.3 | Реализация ITSF-тулов в `taskhub-mcp` | 4 | M-0.2 |
 | M-0.4 | Регистрация тулов и `mcp-config` | 1 | M-0.3 |
 | M-0.5 | eval-контракт ITSF-тулов и pytest | 2 | M-0.3 |

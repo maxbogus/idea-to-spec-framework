@@ -16,7 +16,7 @@
 | **E2E-GATES** | гейт-вердикты: производитель, контракт, честный бэкфилл | 28 | 0.1 `done`, 8 `ready` | [e2e-gates/README.md](e2e-gates/README.md) |
 | **L3** | оркестратор-исполнитель: путь, который проходит с реальной моделью | 11 | 5 `ready` | [e2e-gates/README.md](e2e-gates/README.md) |
 | **PFA** | перенос подходов `product_factory`: источники, числа, провенанс | 32 | PFA-0.1 `review`, 12 `ready` | [pf-adoption/README.md](pf-adoption/README.md) |
-| **MCP** | MCP-эндпоинт ITSF и интеграция с чатом: один трекер спецификаций | 13 | M-0.1 `done`, 6 `ready` | [mcp-integration/README.md](mcp-integration/README.md) |
+| **MCP** | MCP-эндпоинт ITSF и интеграция с чатом: один трекер спецификаций | 13 | M-0.1–0.2 `done`, 5 `ready` | [mcp-integration/README.md](mcp-integration/README.md) |
 
 Итого по подзадачам: **84 ч**.
 
