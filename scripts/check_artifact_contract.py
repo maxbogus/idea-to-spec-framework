@@ -29,12 +29,12 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
 from idea_to_spec.paths import REPO_ROOT
-from idea_to_spec.recipes import recipe_problems
+from idea_to_spec.recipes import RECIPE_FIELDS, recipe_problems
 
 #: Контракт артефактов.
 CONTRACT_PATH = Path("prompts") / "artifact-contract.yaml"
@@ -258,6 +258,66 @@ def _resolve(container: object, path: str) -> tuple[bool, object]:
     return True, node
 
 
+def _check_section_recipes(
+    artifact: dict[str, Any],
+    file_name: str,
+    schema_fields: dict[str, set[str]],
+) -> list[str]:
+    """Проверить рецепты секций артефакта.
+
+    Зачем отдельная проверка. Рецепты секций объявляются внутри `sections`
+    записи контракта — это третий уровень вложенности после рецепта
+    артефакта и рецепта ячейки. Раньше они не сверялись ни с чем, и
+    `_apply_sections` игнорировал неизвестное имя молча: раздел оставался
+    шаблонным, а прогон выглядел собранным (F048). Тот же класс тихого
+    пропуска, что F045, — на уровень глубже.
+
+    Args:
+        artifact: Запись контракта.
+        file_name: Имя файла артефакта (для сообщений).
+        schema_fields: Поля верхнего уровня ответа каждой роли.
+
+    Returns:
+        Список проблем (пустой, если рецепты секций согласованы).
+    """
+
+    problems: list[str] = []
+    sections = artifact.get("sections")
+    if not isinstance(sections, list):
+        return problems
+
+    for index, raw_section in enumerate(sections):
+        if not isinstance(raw_section, dict):
+            problems.append(f"{file_name}: sections[{index}] не объект")
+            continue
+        section = cast(dict[str, Any], raw_section)
+        recipe = str(section.get("recipe") or "")
+        if not recipe:
+            problems.append(f"{file_name}: sections[{index}] без рецепта")
+            continue
+
+        for recipe_problem in recipe_problems(recipe):
+            problems.append(f"{file_name}: раздел {index}: {recipe_problem}")
+
+        # Рецепт читает поля ответа роли — они должны быть объявлены в схеме
+        # этой роли, иначе писатель прочитает то, чего в ответе не бывает.
+        role = str(section.get("role") or "")
+        declared = schema_fields.get(role)
+        if declared is None:
+            problems.append(
+                f"{file_name}: раздел {index}: рецепт «{recipe}» ссылается на роль "
+                f"«{role}», которой нет в схемах ответов"
+            )
+            continue
+        for required in RECIPE_FIELDS.get(recipe, ()):
+            if required not in declared:
+                problems.append(
+                    f"{file_name}: раздел {index}: рецепт «{recipe}» читает поле "
+                    f"«{required}», которого нет в ответе роли «{role}»"
+                )
+    return problems
+
+
 def check_artifact(
     artifact: dict[str, Any],
     root: Path,
@@ -298,6 +358,11 @@ def check_artifact(
     if artifact_recipe:
         for recipe_problem in recipe_problems(artifact_recipe):
             problems.append(f"{file_name}: {recipe_problem}")
+
+    # Рецепты СЕКЦИЙ — тот же реестр, другой уровень вложенности. Раньше они
+    # не сверялись ни с чем, и `_apply_sections` игнорировал неизвестное имя
+    # молча: раздел оставался шаблонным, а прогон выглядел собранным (F048).
+    problems.extend(_check_section_recipes(artifact, file_name, schema_fields))
 
     # Копия ответа роли (plan.json) — целиком, без разбора колонок.
     if copy:

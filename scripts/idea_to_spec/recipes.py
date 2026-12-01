@@ -27,6 +27,21 @@ from __future__ import annotations
 #:
 #: Пустой кортеж означает «рецепт не читает поля ответа напрямую»: он
 #: собирает файл из других артефактов или из готового ответа целиком.
+#:
+#: Здесь три вида рецептов, и различать их важно:
+#:
+#: - **ячейки** — способ собрать значение одной клетки таблицы (`risk_score`,
+#:   `persona_cell`, `question_*`); они живут в `check_artifact_contract.py`,
+#:   потому что читают поля объекта ответа;
+#: - **артефакта** — способ собрать целый файл (`matrix`, `spec`,
+#:   `questions`); они объявляются ключом `recipe` у записи контракта;
+#: - **секции** — способ заполнить один раздел файла (`scope`,
+#:   `acceptance_criteria`, `adr`, `data_section`); они объявляются ключом
+#:   `recipe` внутри `sections` записи контракта.
+#:
+#: Все три вида проверяются одним реестром. До этого рецепты секций не
+#: сверялись ни с чем, и `_apply_sections` игнорировал неизвестное имя молча
+#: (F048) — тот же класс тихого пропуска, что F045, но на уровень глубже.
 RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     # Матрица трассировки — производная: требования + план.
     "matrix": (),
@@ -40,13 +55,33 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "gates_table": (),
     # Ответ роли копируется целиком (plan.json).
     "copy": (),
+    # --- рецепты секций ---
+    # Приоритезация скоупа (MoSCoW) — из `scope` Business Analyst.
+    "scope": ("scope",),
+    # Критерии приёмки бизнес-требований — из `acceptance_criteria` BA.
+    "acceptance_criteria": ("acceptance_criteria",),
+    # ADR — из `adr` Architect.
+    "adr": ("adr",),
+    # Раздел «Данные и безопасность» — из `data` System Analyst.
+    "data_section": ("data",),
 }
 
 #: Рецепты, которые писатель умеет исполнить.
 #:
 #: Список отдельно от `RECIPE_FIELDS`, потому что «объявлен» и «умеет» —
 #: разные вещи: рецепт может быть описан в контракте, но ещё не реализован.
-IMPLEMENTED_RECIPES: frozenset[str] = frozenset({"matrix", "spec", "questions"})
+IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
+    {
+        "matrix",
+        "spec",
+        "questions",
+        # Рецепты секций — все четыре реализованы в `_apply_sections`.
+        "scope",
+        "acceptance_criteria",
+        "adr",
+        "data_section",
+    }
+)
 
 
 def is_known_recipe(name: str) -> bool:

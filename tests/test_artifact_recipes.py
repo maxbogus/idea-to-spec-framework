@@ -136,3 +136,84 @@ def test_questions_recipe_is_implemented() -> None:
     """`questions` — не объявленное, а реализованное обещание (F045)."""
     assert is_known_recipe("questions")
     assert is_implemented("questions"), "рецепт questions объявлен в контракте, но не реализован"
+
+
+def _contract_with_section_recipe(recipe: str) -> dict[str, Any]:
+    """Контракт с артефактом, у секции которого указан рецепт.
+
+    Args:
+        recipe: Имя рецепта секции.
+
+    Returns:
+        Разобранный словарь контракта.
+    """
+
+    return {
+        "version": 1,
+        "artifacts": [
+            {
+                "file": "business-requirements.md",
+                "template": "business-requirements.md",
+                "role": "business-analyst",
+                "anchor": "Бизнес-требования",
+                "source": "business_requirements",
+                "sections": [{"recipe": recipe, "role": "business-analyst"}],
+                "columns": {"ID": "id"},
+            }
+        ],
+    }
+
+
+def test_unknown_section_recipe_is_reported(tmp_path: Path) -> None:
+    """Неизвестный рецепт СЕКЦИИ — проблема: писатель его молча пропустит.
+
+    Тот же класс, что F045, но на уровень глубже: `artifact.get("recipe")`
+    проверял только рецепт артефакта, а рецепты в `sections:` не сверялись
+    ни с чем — `_apply_sections` игнорирует неизвестное имя молча.
+    """
+    _write_contract(tmp_path, _contract_with_section_recipe("нет_такого_рецепта"))
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any(
+        "неизвестный рецепт" in problem for problem in problems
+    ), problems
+
+
+def test_unimplemented_section_recipe_is_reported(tmp_path: Path) -> None:
+    """Рецепт секции, объявленный, но не реализованный, — проблема.
+
+    Иначе секция остаётся шаблонной, а прогон выглядит собранным: файл
+    записан, `check_run` его читает, и никто не знает, что раздел пуст.
+    """
+    recipe = "не_реализован"
+    assert is_known_recipe(recipe) is False or not is_implemented(recipe)
+    _write_contract(tmp_path, _contract_with_section_recipe(recipe))
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any(
+        "рецепт" in problem and recipe in problem for problem in problems
+    ), problems
+
+
+def test_section_recipes_are_registered() -> None:
+    """Каждый рецепт секции контракта объявлен в реестре и реализован.
+
+    Реестр — единственный источник правды (D029): имя рецепта в контракте
+    обязано быть известно реестру, иначе проверка молчит.
+    """
+    contract = yaml.safe_load(
+        (ROOT / "prompts" / "artifact-contract.yaml").read_text(encoding="utf-8")
+    )
+    section_recipes = {
+        str(section.get("recipe"))
+        for artifact in contract["artifacts"]
+        for section in (artifact.get("sections") or [])
+        if section.get("recipe")
+    }
+    assert section_recipes, "в контракте нет ни одного рецепта секции — проверка нечего проверять"
+    for recipe in section_recipes:
+        assert is_known_recipe(recipe), f"рецепт секции «{recipe}» не объявлен в реестре"
+        assert is_implemented(recipe), f"рецепт секции «{recipe}» не реализован писателем"
+
