@@ -39,16 +39,26 @@ import re
 import sys
 from pathlib import Path
 
+import yaml
+
 #: Корень репозитория: `itsf_taskhub` лежит рядом со `scripts/`, а не в нём.
 _REPO_DIR = str(Path(__file__).resolve().parent.parent)
 if _REPO_DIR not in sys.path:
     sys.path.insert(0, _REPO_DIR)
+
+#: Корень репозитория как путь: нужен, чтобы читать контракт и шаблоны.
+_REPO_ROOT_PATH = Path(_REPO_DIR)
 
 from idea_to_spec.gate_checklists import (  # noqa: E402
     extract_gate_payloads,
     validate_gate_payload,
 )
 from itsf_taskhub import plan_problems  # noqa: E402
+
+#: Контракт артефактов: он объявляет, кто пишет артефакт (`producer`) и какой
+#: шаблон у него. Читается один раз на прогон — контракт маленький.
+CONTRACT_PATH = Path("prompts") / "artifact-contract.yaml"
+TEMPLATES_DIR = Path("templates")
 
 #: Регулярки идентификаторов семейств артефактов.
 ID_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -1326,6 +1336,84 @@ def _check_gate_reports(text: str, problems: list[str]) -> None:
             problems.append(f"validation-report.md: {problem}")
 
 
+def _contract_producers(root: Path) -> dict[str, str]:
+    """Прочитать из контракта объявление «кто пишет артефакт».
+
+    Args:
+        root: Корень репозитория.
+
+    Returns:
+        Отображение «имя файла артефакта → producer». Пусто, если контракт
+        недоступен: проверка не имеет права падать на отсутствии
+        необязательного источника.
+    """
+
+    path = root / CONTRACT_PATH
+    if not path.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    result: dict[str, str] = {}
+    for artifact in data.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        name = str(artifact.get("file") or "")
+        if name:
+            result[name] = str(artifact.get("producer") or "")
+    return result
+
+
+def template_artifacts_left_unfilled(
+    run_dir: Path,
+    templates_dir: Path,
+    root: Path | None = None,
+) -> list[str]:
+    """Найти артефакты сборщика, оставшиеся шаблонными.
+
+    Зачем. Сборщик обещан заполнить файл из ответа роли — но не заполнил:
+    файл побайтово совпадает с шаблоном. Раньше это было не видно: прогон
+    выглядел собранным, хотя часть файлов оставалась пустой (F050–F053).
+    Граница объявлена в контракте полем `producer` (D030): артефакты агента и
+    субагента наполняет человек, их шаблонность — не дефект.
+
+    Args:
+        run_dir: Каталог прогона.
+        templates_dir: Каталог шаблонов.
+        root: Корень репозитория (для чтения контракта). По умолчанию —
+            корень пакета: контракт лежит рядом со `scripts/`, а не в
+            каталоге прогона.
+
+    Returns:
+        Список проблем (пустой, если все артефакты сборщика заполнены).
+    """
+
+    if root is None:
+        root = _REPO_ROOT_PATH
+    problems: list[str] = []
+    producers = _contract_producers(root)
+    if not producers:
+        return problems
+    for name, producer in sorted(producers.items()):
+        if producer != "collector":
+            continue
+        artifact = run_dir / name
+        if not artifact.is_file():
+            continue
+        template = templates_dir / name
+        if not template.is_file():
+            continue
+        if artifact.read_text(encoding="utf-8") == template.read_text(encoding="utf-8"):
+            problems.append(
+                f"{name}: остался шаблоном — сборщик объявлен его писателем, "
+                "но файл не заполнен"
+            )
+    return problems
+
+
 def check_run(run_dir: Path) -> list[str]:
     """Проверить согласованность прогона.
 
@@ -1375,6 +1463,9 @@ def check_run(run_dir: Path) -> list[str]:
     _check_plan(run_dir, trac_text, defined, problems)
     _check_open_questions(_read(run_dir / "open-questions.md"), problems, run_dir)
     _check_gate_reports(_read(run_dir / "validation-report.md"), problems)
+    problems.extend(
+        template_artifacts_left_unfilled(run_dir, _REPO_ROOT_PATH / TEMPLATES_DIR)
+    )
     return problems
 
 

@@ -51,6 +51,15 @@ ROLES_DIR = Path("prompts") / "roles"
 #: Форматы значения в ячейке.
 KNOWN_FORMATS = frozenset({"text", "list", "bdd", "id_name"})
 
+#: Кто пишет артефакт прогона.
+#:
+#: `collector` — сборщик (`scripts/idea_to_spec/artifact_writer.py`), из ответа
+#: роли; `agent` — агент в диалоге; `subagent` — субагент (fact-check,
+#: requirements-critic). Граница объявлена решением владельца (D030): пока
+#: «кто пишет» не объявлено, машина не различает «собрано» и «осталось
+#: шаблоном», и артефакт может молча остаться пустым (F053).
+KNOWN_PRODUCERS = frozenset({"collector", "agent", "subagent"})
+
 #: Рецепты ячейки: имя → поля объекта ответа, которые рецепт читает.
 #:
 #: Это рецепты **ячейки** (способ собрать значение одной клетки), а не
@@ -318,7 +327,10 @@ def _check_section_recipes(
     return problems
 
 
-def _covered_fields(contract: dict[str, Any]) -> dict[str, set[str]]:
+def _covered_fields(
+    contract: dict[str, Any],
+    schema_fields: dict[str, set[str]],
+) -> dict[str, set[str]]:
     """Собрать поля ответа ролей, которые контракт ведёт в артефакты.
 
     Зачем. Обратная сторона контракта: не «объявленное поле существует», а
@@ -330,8 +342,17 @@ def _covered_fields(contract: dict[str, Any]) -> dict[str, set[str]]:
     путь в колонке (`columns[].path`) и поля, которые читает рецепт
     (рецепты артефакта и секций).
 
+    Отдельно — артефакт с `copy: true`: ответ роли копируется целиком, значит
+    в прогон ведут ВСЕ поля этой роли. Без этого поля `project-manager`
+    (`tasks`, `roadmap`, `review_points`, `planning`, `open_questions`) считались
+    не покрытыми и объявлялись долгом, хотя `plan.json` их уже содержит
+    (F061).
+
     Args:
         contract: Разобранный контракт артефактов.
+        schema_fields: Поля верхнего уровня ответа каждой роли. Обязательны:
+            без них копия ответа роли покрывает неизвестно что, и поля
+            копированной роли молча считались бы не покрытыми.
 
     Returns:
         Отображение «роль → множество полей ответа, ведущих в артефакты».
@@ -368,6 +389,11 @@ def _covered_fields(contract: dict[str, Any]) -> dict[str, set[str]]:
         source = str(artifact.get("source") or "")
         if source:
             add(role, source)
+
+        # Ответ роли, копируемый целиком: в прогон ведут все её поля.
+        if artifact.get("copy") and role:
+            for field in schema_fields.get(role, set()):
+                add(role, field)
 
         columns = artifact.get("columns")
         if isinstance(columns, dict):
@@ -487,12 +513,31 @@ def check_artifact(
     if not file_name:
         problems.append("артефакт: не указано имя файла")
         return problems
+
+    # Кто пишет артефакт. Объявление обязательно: без него неизвестно, чем
+    # заполненный файл отличается от оставшегося шаблоном (F053, D030).
+    producer = str(artifact.get("producer") or "")
+    known = ", ".join(sorted(KNOWN_PRODUCERS))
+    if not producer:
+        problems.append(
+            f"{file_name}: не объявлен producer — кто пишет артефакт ({known})?"
+        )
+    elif producer not in KNOWN_PRODUCERS:
+        problems.append(f"{file_name}: неизвестный producer «{producer}» (допустимо: {known})")
+
     if not template_name:
         problems.append(f"{file_name}: не указан шаблон")
 
     copy = bool(artifact.get("copy"))
     artifact_recipe = str(artifact.get("recipe") or "")
     derived = bool(artifact.get("derived"))
+
+    # Артефакт агента или субагента: пишет не сборщик, поэтому у него нет ни
+    # роли-источника, ни табличных колонок — колонки там задаёт человек или
+    # субагент, а не контракт ответа роли. Проверять нечего, кроме самого
+    # объявления `producer` (выше).
+    if producer in ("agent", "subagent"):
+        return problems
 
     # Рецепт: объявлен ли он и умеет ли его писатель. Имя рецепта — часть
     # контракта, поэтому проверяется здесь, а не внутри писателя: иначе
@@ -624,7 +669,9 @@ def _check_field_coverage(
     Зачем. Контракт проверялся в одну сторону: «объявленное поле ответа
     существует». Обратной не было, поэтому поле, которое не ведёт ни в какой
     артефакт, выглядело как «так задумано», хотя на деле означало, что ответ
-    роли молча исчезает (F049). Измерено: 49 из 66 полей.
+    роли молча исчезает (F049). Измерено на текущем контракте: покрыто 19 из
+    66, не покрыто 47 (было 49 до F061 — копия ответа роли покрывает все её
+    поля, F064).
 
     Исключение — явное объявление в `dropped_fields` с причиной. Без
     объявления поле не попадает в артефакт намеренно, и читатель контракта
@@ -643,7 +690,7 @@ def _check_field_coverage(
     dropped, debts, declaration_problems = _dropped_declarations(contract)
     problems.extend(declaration_problems)
 
-    covered = _covered_fields(contract)
+    covered = _covered_fields(contract, schema_fields)
     for role, fields in schema_fields.items():
         for field in sorted(fields):
             if field in covered.get(role, set()):

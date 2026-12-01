@@ -51,15 +51,27 @@
 # - матрица трассировки — производная: она собирается из требований и плана,
 #   а не пишется ролью; в контракте она помечена `derived: true`;
 # - `plan.json` — ответ Project Manager, копируется как есть.
+#
+# Поле `producer` — кто пишет артефакт:
+#
+# - `collector` — сборщик (`scripts/idea_to_spec/artifact_writer.py`) из ответа
+#   роли; такой артефакт обязан быть заполнен, если ответ роли содержал
+#   данные;
+# - `agent` — агент в диалоге (`human-oversight-plan.md`, `run-report.md`);
+# - `subagent` — субагент (`validation-report.md`, `hallucination-log.md`).
+#
+# Граница объявлена решением владельца (D030). Без неё машина не различает
+# «собрано» и «осталось шаблоном»: артефакт мог молча остаться пустым, а
+# прогон выглядел собранным (F053).
 
 version: 1
 
 # Поля ответа ролей, которые не ведут в артефакт.
 #
 # Зачем. Контракт проверялся в одну сторону: «объявленное поле ответа
-# существует». Обратной не было, поэтому 52 поля из 66 ответов ролей не
+# существует». Обратной не было, поэтому 49 полей из 66 ответов ролей не
 # попадали ни в один артефакт, и расхождение замечал только человек (F049,
-# F054). Теперь каждое поле либо ведёт в артефакт, либо объявлено здесь.
+# F054; на момент F061 покрыто 19 из 66). Теперь каждое поле либо ведёт в артефакт, либо объявлено здесь.
 #
 # Два вида объявлений:
 #
@@ -153,26 +165,6 @@ dropped_fields:
     field: success_metric
     reason: должно попасть в brief.md §Цель — от него зависит BA-02
     task: D1
-  - role: project-manager
-    field: open_questions
-    reason: вопросы Project Manager должны попасть в реестр open-questions.md
-    task: D5
-  - role: project-manager
-    field: planning
-    reason: должно попасть в plan.json
-    task: D4
-  - role: project-manager
-    field: review_points
-    reason: должно попасть в plan.json
-    task: D4
-  - role: project-manager
-    field: roadmap
-    reason: должно попасть в plan.json
-    task: D4
-  - role: project-manager
-    field: tasks
-    reason: должно попасть в plan.json — план сейчас копируется целиком, поле не разбирается
-    task: D4
   - role: system-analyst
     field: integrations
     reason: должно попасть в spec.md §5 — от него зависит SA-04
@@ -261,6 +253,7 @@ artifacts:
   # ------------------------------------------------------------------ персоны
   - file: personas.md
     template: personas.md
+    producer: collector
     role: business-analyst
     anchor: "Персоны"
     source: personas
@@ -275,6 +268,7 @@ artifacts:
   # ---------------------------------------------------------------------- JTBD
   - file: jtbd.md
     template: jtbd.md
+    producer: collector
     role: business-analyst
     anchor: "Job stories"
     source: jobs_to_be_done
@@ -289,6 +283,7 @@ artifacts:
   # ------------------------------------------------------- бизнес-требования
   - file: business-requirements.md
     template: business-requirements.md
+    producer: collector
     role: business-analyst
     anchor: "Бизнес-требования"
     source: business_requirements
@@ -307,6 +302,7 @@ artifacts:
   # -------------------------------------------------- функциональные требования
   - file: functional-requirements.md
     template: functional-requirements.md
+    producer: collector
     role: system-analyst
     anchor: "Функциональные требования"
     source: functional_requirements
@@ -326,6 +322,7 @@ artifacts:
   # ---------------------------------------------- нефункциональные требования
   - file: nonfunctional-requirements.md
     template: nonfunctional-requirements.md
+    producer: collector
     role: system-analyst
     anchor: "Нефункциональные требования"
     source: nonfunctional_requirements
@@ -339,6 +336,7 @@ artifacts:
   # ---------------------------------------------------------------- use cases
   - file: use-cases.md
     template: use-cases.md
+    producer: collector
     role: system-analyst
     anchor: "Use cases"
     source: use_cases
@@ -353,6 +351,7 @@ artifacts:
   # ------------------------------------------------------------ риск-реестр
   - file: risk-register.md
     template: risk-register.md
+    producer: collector
     role: project-manager
     anchor: "Risk Register"
     source: risks
@@ -368,6 +367,7 @@ artifacts:
   # ------------------------------------------------- матрица (производная)
   - file: traceability-matrix.md
     template: traceability-matrix.md
+    producer: collector
     derived: true
     recipe: matrix
     anchor: "Traceability Matrix"
@@ -384,6 +384,7 @@ artifacts:
   # ------------------------------------------- спецификация (собирается из двух ролей)
   - file: spec.md
     template: spec-template.md
+    producer: collector
     derived: true
     recipe: spec
     sections:
@@ -395,12 +396,33 @@ artifacts:
   # ----------------------------------------------------------- план (копия)
   - file: plan.json
     template: plan.json
+    producer: collector
     role: project-manager
     copy: true
+
+  # ------------------------------------------------- артефакты агента и субагентов
+  #
+  # Эти файлы наполняет не сборщик, а агент в диалоге или субагент. Раньше
+  # они не были объявлены вовсе, поэтому «кто пишет» машине был неизвестен,
+  # и артефакт мог остаться шаблоном незаметно (F053). Объявление делает
+  # границу явной: эти файлы не ждёт сборщик.
+  - file: human-oversight-plan.md
+    template: human-oversight-plan.md
+    producer: agent
+  - file: validation-report.md
+    template: validation-report.md
+    producer: subagent
+  - file: hallucination-log.md
+    template: hallucination-log.md
+    producer: subagent
+  - file: run-report.md
+    template: run-report.md
+    producer: agent
 
   # --------------------------------------------------- реестр вопросов (сводный)
   - file: open-questions.md
     template: open-questions.md
+    producer: collector
     recipe: questions
     anchor: "Открытые вопросы"
     columns:

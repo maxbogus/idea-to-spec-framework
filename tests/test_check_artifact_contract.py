@@ -371,6 +371,150 @@ def test_stale_dropped_declaration_is_reported(tmp_path: Path) -> None:
     assert any("устарело" in problem for problem in problems), problems
 
 
+def test_copy_artifact_covers_every_field_of_its_role() -> None:
+    """Ответ роли, копируемый целиком, ведёт в артефакт ВСЕМИ полями.
+
+    `plan.json` объявлен с `copy: true` — ответ Project Manager копируется
+    в файл как есть. Значит `tasks`, `roadmap`, `review_points` и `planning`
+    уже попадают в прогон, и объявлять их долгом нельзя: объявление
+    описывало бы несуществующую проблему.
+    """
+    contract = yaml.safe_load(
+        (ROOT / "prompts" / "artifact-contract.yaml").read_text(encoding="utf-8")
+    )
+    covered = _covered_fields(contract, _schema_fields())
+    copy_roles = {
+        str(artifact.get("role"))
+        for artifact in contract.get("artifacts") or []
+        if artifact.get("copy")
+    }
+    assert copy_roles, "в контракте нет ни одного артефакта с copy: true"
+
+    schemas = yaml.safe_load(
+        (ROOT / "prompts" / "schemas.yaml").read_text(encoding="utf-8")
+    )
+    for role in copy_roles:
+        fields = set(schemas["roles"][role].get("fields", {}))
+        assert fields <= covered.get(role, set()), (
+            f"роль «{role}» копируется целиком, но её поля "
+            f"{sorted(fields - covered.get(role, set()))} не считаются покрытыми"
+        )
+
+
+def test_missing_producer_is_reported(tmp_path: Path) -> None:
+    """Артефакт без объявленного producer — проблема.
+
+    Граница «кто пишет артефакт» нигде не была объявлена: сборщик, агент
+    или субагент — машина не различала, и артефакт мог молча остаться
+    шаблоном (F053, D030).
+    """
+    _write_contract(tmp_path, _dropped_contract([]))
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any("producer" in problem for problem in problems), problems
+
+
+def test_unknown_producer_is_reported(tmp_path: Path) -> None:
+    """Неизвестное значение producer — проблема с понятным текстом."""
+    contract = _dropped_contract([])
+    contract["artifacts"][0]["producer"] = "робот"
+    _write_contract(tmp_path, contract)
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any("producer" in problem and "робот" in problem for problem in problems), problems
+
+
+def test_known_producer_values_are_accepted(tmp_path: Path) -> None:
+    """Все три известных значения producer принимаются."""
+    for producer in ("collector", "agent", "subagent"):
+        contract = _dropped_contract([])
+        contract["artifacts"][0]["producer"] = producer
+        contract["artifacts"][1]["producer"] = producer
+        _write_contract(tmp_path, contract)
+        from check_artifact_contract import check_all as check_all_at
+
+        problems = check_all_at(tmp_path)
+        assert not [p for p in problems if "producer" in p], (producer, problems)
+
+
+def test_template_collector_artifact_is_reported(tmp_path: Path) -> None:
+    """Артефакт сборщика, оставшийся шаблонным, — проблема прогона.
+
+    Сборщик обещан заполнить файл из ответа роли, но не заполнил: файл
+    побайтово совпадает с шаблоном. Прогон при этом выглядит собранным —
+    ровно тот случай, который объявление `producer` делает видимым (D030).
+    """
+    from check_run import template_artifacts_left_unfilled
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    template = tmp_path / "templates"
+    template.mkdir()
+    (template / "personas.md").write_text(
+        "# Персоны\n\n| Персона | Роль |\n|---|---|\n", encoding="utf-8"
+    )
+    (run_dir / "personas.md").write_text(
+        (template / "personas.md").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+
+    problems = template_artifacts_left_unfilled(run_dir, template)
+    assert any("personas.md" in problem for problem in problems), problems
+
+
+def test_filled_collector_artifact_is_not_reported(tmp_path: Path) -> None:
+    """Заполненный артефакт сборщика — не проблема."""
+    from check_run import template_artifacts_left_unfilled
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    template = tmp_path / "templates"
+    template.mkdir()
+    (template / "personas.md").write_text(
+        "# Персоны\n\n| Персона | Роль |\n|---|---|\n", encoding="utf-8"
+    )
+    (run_dir / "personas.md").write_text(
+        "# Персоны\n\n| Персона | Роль |\n|---|---|\n| P-1 «Имя» | пользователь |\n",
+        encoding="utf-8",
+    )
+
+    assert template_artifacts_left_unfilled(run_dir, template) == []
+
+
+def test_agent_artifact_left_as_template_is_not_reported(tmp_path: Path) -> None:
+    """Артефакт агента и субагента шаблонным остаётся — это не дефект.
+
+    Их наполняет человек или субагент, а не сборщик: проверять заполненность
+    шаблоном здесь нельзя, иначе проверка ругалась бы на нормальный прогон.
+    """
+    from check_run import template_artifacts_left_unfilled
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    template = tmp_path / "templates"
+    template.mkdir()
+    (template / "validation-report.md").write_text("# Validation Report\n", encoding="utf-8")
+    (run_dir / "validation-report.md").write_text(
+        "# Validation Report\n", encoding="utf-8"
+    )
+
+    assert template_artifacts_left_unfilled(run_dir, template) == []
+
+
+def test_live_contract_declares_producer_for_every_artifact() -> None:
+    """Живой контракт объявляет producer у каждого артефакта."""
+    contract = yaml.safe_load(
+        (ROOT / "prompts" / "artifact-contract.yaml").read_text(encoding="utf-8")
+    )
+    artifacts = contract.get("artifacts") or []
+    assert artifacts, "контракт пуст"
+    for artifact in artifacts:
+        assert artifact.get("producer"), (
+            f"артефакт «{artifact.get('file')}» не объявляет producer"
+        )
+
+
 def test_contract_declares_every_dropped_field() -> None:
     """Живой контракт объявляет каждое поле, не попадающее в артефакты.
 
@@ -390,7 +534,7 @@ def test_contract_declares_every_dropped_field() -> None:
     schemas = yaml.safe_load(
         (ROOT / "prompts" / "schemas.yaml").read_text(encoding="utf-8")
     )
-    covered = _covered_fields(contract)
+    covered = _covered_fields(contract, _schema_fields())
     for role, spec in schemas["roles"].items():
         for field in spec.get("fields", {}):
             if field in covered.get(role, set()):
