@@ -31,8 +31,11 @@ EVAL_RAW ?= docs/evaluation/raw/$(OLLAMA_TAG)
 # promptfoo ставится локально (`make eval-setup`). Родительский каталог не
 # используется: фреймворк переносится в чужой проект как самостоятельный.
 PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
-# Интерпретатор Python переопределяем: в Windows его обычно вызывают `python`.
-PYTHON ?= python3
+# Чем запускаются скрипты гейтов. Через uv, а не `python3`: объявленные
+# зависимости живут в окружении проекта, и `python3` их не видит (F063 — 15
+# целей обходили uv, поэтому `dependencies` были мёртвой строкой).
+# Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
+PYTHON ?= uv run python
 
 .PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 

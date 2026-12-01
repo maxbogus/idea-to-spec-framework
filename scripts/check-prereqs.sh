@@ -67,10 +67,13 @@ else
   bad "make не найден (нужен GNU make)"
 fi
 
-# 4. python >= 3.11 (Makefile вызывает $(PYTHON); на Windows это `python`)
+# 4. python >= 3.11. PYTHON — это команда, а не путь: по умолчанию
+# `uv run python` (два слова), поэтому значение разбирается на массив, а не
+# подставляется строкой в кавычках.
 PY="${PYTHON:-python3}"
-if command -v "$PY" >/dev/null 2>&1; then
-  py_ver="$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+read -r -a PY_CMD <<< "$PY"
+if command -v "${PY_CMD[0]}" >/dev/null 2>&1; then
+  py_ver="$("${PY_CMD[@]}" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
   if semver_ge "$py_ver" "3.11"; then
     ok "$PY $py_ver (>= 3.11)"
   else

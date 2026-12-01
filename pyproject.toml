@@ -6,7 +6,10 @@ license = { file = "LICENSE" }
 # 3.11 — минимум для tomllib в тестах; 3.12 — единственная версия, на которой
 # гоняется CI. Верхняя граница 3.14 не даёт «уехать» на непроверенный мажор.
 requires-python = ">=3.11,<3.14"
-dependencies = []
+# Минимум зависимостей: контракты, схемы и чек-листы — YAML, и `import yaml`
+# живёт в ядре сборки прогона, а не только в проверках (F063). Объявлять его
+# в dev-группе было неправдой: потребитель ставит пакет без dev-зависимостей.
+dependencies = ["pyyaml>=6"]
 
 [project.scripts]
 idea-to-spec-framework = "idea_to_spec_framework:main"
@@ -17,7 +20,8 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.5",
     "mypy>=1.10",
-    "pyyaml>=6.0.4",
+    # pyyaml приходит из `[project] dependencies`: второй источник версии
+    # не нужен, а `types-pyyaml` — только для mypy strict.
     "types-pyyaml>=6.0.12.20261122",
 ]
 

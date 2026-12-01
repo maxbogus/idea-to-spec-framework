@@ -30,8 +30,8 @@
 | `mmdc` | **>= 12.0.0** | нативные use case-диаграммы (`usecase-beta`) |
 | `make` | **GNU make** | команды (на macOS — `brew install make`, затем `gmake`) |
 | `bash` | 3.2+ | скрипты гейтов |
-| Python | 3.11+ | `check_run`, eval-обвязка (на Windows: `make PYTHON=python ...`) |
-| `uv` | >= 0.5 | Python-зависимости eval и проверок |
+| Python | 3.11+ | `check_run`, eval-обвязка; запуск — через `uv run python` |
+| `uv` | >= 0.5 | окружение гейтов и eval; единственная runtime-зависимость — `pyyaml` |
 | `npm` | 18+ | promptfoo (`make eval-setup`) |
 | `git` | любая | `check-runs` — список прогонов |
 | Ollama + `qwen3:8b` | — | реальный прогон `make eval` |
