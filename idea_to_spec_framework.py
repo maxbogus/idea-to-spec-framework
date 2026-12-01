@@ -25,12 +25,36 @@ import shutil
 import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _distribution_version
 from pathlib import Path
 
 import itsf_taskhub
 
+#: Запасная версия: нужна только при запуске из дерева без установки пакета.
+_FALLBACK_VERSION = "0.4.0"
+
+
+def _read_version() -> str:
+    """Версия пакета из метаданных распределения, иначе — запасная.
+
+    Две ручные копии версии расходились: `pyproject.toml` 0.4.0 против
+    константы 0.3.1. Из-за этого `export` писал в манифест старое число, а
+    `verify` на свежем экспорте ругался на несовпадение (F067). Источник
+    правды теперь один — метаданные, то есть `pyproject.toml`.
+
+    Returns:
+        Строка версии.
+    """
+
+    try:
+        return _distribution_version("idea-to-spec-framework")
+    except PackageNotFoundError:
+        return _FALLBACK_VERSION
+
+
 #: Версия пакета. Совпадение с `pyproject.toml` проверяет tests/test_export.py.
-__version__ = "0.3.1"
+__version__ = _read_version()
 
 #: Каталог с содержимым внутри установленного колеса. В репозитории его нет:
 #: он собирается hatchling-ом (`force-include`) при сборке пакета.

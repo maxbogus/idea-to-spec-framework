@@ -33,6 +33,23 @@ strict чисто · `make e2e` — 8 passed · все 7 эталонных пр
 `check_run` · `check-artifact-contract`, `check-ledger` — OK. Ollama жива,
 10 моделей (`qwen3:8b` — основная).
 
+### Релиз 0.4.0 — готов к публикации (2026-12-01)
+
+Пакет перестал врать о себе: `dependencies = ["pyyaml>=6"]` (F063), sdist
+держит паритет с экспортом (F062), метаданные заполнены — readme, `[project.urls]`,
+classifiers, лицензия выражением SPDX (PEP 639). Проверено на потребителе:
+колесо в чистом venv ставит pyyaml, `import yaml` работает, CLI отвечает;
+`pip install` из sdist собирает колесо (значит `output/` в архиве не лишний).
+
+Публикация — тегом: `git tag v0.4.0 && git push origin v0.4.0`. Workflow
+`.github/workflows/publish.yml` публикует по trusted publishing (OIDC), без
+токенов. До первого запуска на PyPI нужно **один раз** завести pending
+publisher: owner `maxbogus`, repo `idea-to-spec-framework`, workflow
+`publish.yml`, environment `pypi`. Без этой настройки job упадёт на
+авторизации — это ожидаемо, а не дефект пакета.
+
+Цифры покрытия полей в 0.4.0 не заявляются: 19 из 66, поток `TRUST` их поднимает.
+
 ### Найдено при инвентаризации: 8 дефектов, из них 5 — настоящие
 
 | ID | Дефект | Измерение | Что это |

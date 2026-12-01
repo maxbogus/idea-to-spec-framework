@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -23,6 +24,20 @@ def test_version_matches_pyproject() -> None:
     project = data["project"]
     assert isinstance(project, dict)
     assert project["version"] == __version__
+
+
+def test_manifest_records_current_version(tmp_path: Path) -> None:
+    """Манифест экспорта несёт версию пакета, а не устаревшую копию.
+
+    Зачем. Версия была продублирована: `pyproject.toml` и константа в коде
+    разошлись (0.4.0 против 0.3.1), и `export` писал в манифест старое число,
+    а `verify` на свежем экспорте ругался на несовпадение (F067).
+    """
+
+    dest = tmp_path / "framework"
+    export(dest)
+    manifest = json.loads((dest / MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert manifest["version"] == __version__
 
 
 def test_export_copies_content_and_manifest(tmp_path: Path) -> None:

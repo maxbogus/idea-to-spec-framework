@@ -1,0 +1,65 @@
+name: publish
+
+# Публикация в PyPI по trusted publishing (OIDC): токенов в секретах нет,
+# доверие выдаётся на стороне PyPI по паре «владелец/репозиторий + workflow».
+#
+# Что должно быть настроено до первого запуска (руками, один раз):
+#   PyPI → Publishing → Add a new pending publisher
+#   owner: maxbogus · repo: idea-to-spec-framework · workflow: publish.yml
+#   environment: pypi
+# Пока это не сделано, job упадёт на авторизации — ожидаемо.
+#
+# Запуск: тег версии. `git tag v0.4.0 && git push origin v0.4.0`.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Build wheel and sdist
+        run: uv build
+
+      # Проверка до загрузки: метаданные и состав архива. Ловит расхождение
+      # версии с тегом раньше, чем оно станет релизом.
+      - name: Check metadata and archives
+        run: uv run --no-project python - <<'PY'
+          import glob, sys, tarfile, tomllib, zipfile
+
+          version = tomllib.loads(open("pyproject.toml", "rb").read().decode())["project"]["version"]
+          wheels = glob.glob("dist/*.whl")
+          sdists = glob.glob("dist/*.tar.gz")
+          assert len(wheels) == 1 and len(sdists) == 1, (wheels, sdists)
+          assert version in wheels[0] and version in sdists[0], (version, wheels, sdists)
+
+          with tarfile.open(sdists[0]) as tar:
+              names = tar.getnames()
+          leaked = [n for n in names if n.split("/")[1:2] and n.split("/")[1] in {"plan", ".github"}]
+          assert not leaked, f"в sdist утекли служебные каталоги: {leaked[:5]}"
+
+          with zipfile.ZipFile(wheels[0]) as wheel:
+              meta = [n for n in wheel.namelist() if n.endswith(".dist-info/METADATA")]
+              assert meta, "в колесе нет METADATA"
+              text = wheel.read(meta[0]).decode()
+          assert "Project-URL:" in text, "нет ссылок на репозиторий"
+          assert "License-Expression: MIT" in text, "лицензия не в SPDX-форме"
+          print("metadata OK:", version)
+          PY
+
+      - name: Publish to PyPI
+        run: uv publish --trusted-publishing always
