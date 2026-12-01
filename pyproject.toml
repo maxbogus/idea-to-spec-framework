@@ -60,6 +60,16 @@ only-include = ["idea_to_spec_framework.py", "itsf_taskhub.py"]
 ".gitattributes" = "_itsf/.gitattributes"
 "LICENSE" = "_itsf/LICENSE"
 
+[tool.hatch.build.targets.sdist]
+# Паритет с dev-экспортом: `DEFAULT_EXCLUDE` в `idea_to_spec_framework.py`
+# обещает, что `plan/` и `.github/` не покидают репозиторий, а hatchling по
+# умолчанию тянет в sdist весь git-индекс (F062: 43 файла плана и 3 файла CI).
+#
+# `output/` НЕ исключается намеренно: колесо собирается из sdist, и
+# `force-include` требует этот каталог — иначе `pip install` из sdist падает
+# при сборке колеса. Тест `tests/test_sdist_contents.py` держит обе стороны.
+exclude = ["/plan", "/.github"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
