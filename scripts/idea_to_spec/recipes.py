@@ -66,6 +66,23 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "data_section": ("data",),
 }
 
+#: Рецепты, которые читают ответы НЕСКОЛЬКИХ ролей: рецепт → список пар
+#: «роль → владелец ответа в реестре».
+#:
+#: Реестр вопросов собирает вопросы Product Manager, Business Analyst и
+#: System Analyst. Список жил в писателе (`QUESTION_SOURCES`), то есть вторая
+#: правда: контракт говорил, что рецепт `questions` читает `open_questions`,
+#: но не говорил, у каких ролей. Обратная проверка покрытия (F054) считала
+#: поле покрытым только у роли-владельца артефакта — и объявляла три поля
+#: `open_questions` мёртвыми, хотя рецепт их читает.
+RECIPE_ROLE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
+    "questions": (
+        ("product-manager", "Product Manager"),
+        ("business-analyst", "Business Analyst"),
+        ("system-analyst", "System Analyst"),
+    ),
+}
+
 #: Рецепты, которые писатель умеет исполнить.
 #:
 #: Список отдельно от `RECIPE_FIELDS`, потому что «объявлен» и «умеет» —

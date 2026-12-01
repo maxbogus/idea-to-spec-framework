@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from check_artifact_contract import check_all
 
+from check_artifact_contract import check_all
 from idea_to_spec.paths import REPO_ROOT
 from idea_to_spec.recipes import RECIPE_FIELDS, is_implemented, is_known_recipe
 

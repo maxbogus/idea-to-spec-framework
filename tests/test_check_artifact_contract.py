@@ -15,15 +15,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 from check_artifact_contract import (
+    _covered_fields,
     check_all,
     check_artifact,
     load_contract,
     main,
     template_tables,
 )
-
 from idea_to_spec.paths import REPO_ROOT
 
 #: Корень репозитория.
@@ -177,3 +180,222 @@ def test_duplicate_artifact_is_reported(tmp_path: Path) -> None:
 
     problems = check_all_at(tmp_path)
     assert any("описан дважды" in problem for problem in problems)
+
+
+def _dropped_contract(dropped: list[dict[str, str]]) -> dict[str, Any]:
+    """Контракт с объявлением отброшенных полей.
+
+    Args:
+        dropped: Список записей «роль → поле → причина».
+
+    Returns:
+        Разобранный словарь контракта.
+    """
+
+    return {
+        "version": 1,
+        "dropped_fields": dropped,
+        "artifacts": [
+            {
+                "file": "personas.md",
+                "template": "personas.md",
+                "role": "business-analyst",
+                "anchor": "Персоны",
+                "source": "personas",
+                "columns": {"Персона": "name", "Роль": "role"},
+            },
+            {
+                "file": "open-questions.md",
+                "template": "open-questions.md",
+                "recipe": "questions",
+                "anchor": "Открытые вопросы",
+                "columns": {"ID": {"recipe": "question_id"}},
+            },
+        ],
+    }
+
+
+def _write_contract(tmp_path: Path, contract: dict[str, Any]) -> None:
+    """Записать контракт и схемы ответов во временный каталог.
+
+    Схемы нужны проверке покрытия: без них она не знает, какие поля есть в
+    ответе роли, и нечего сверять.
+
+    Args:
+        tmp_path: Временный каталог pytest.
+        contract: Контракт для записи.
+    """
+
+    prompts = tmp_path / "prompts"
+    prompts.mkdir(exist_ok=True)
+    (prompts / "artifact-contract.yaml").write_text(
+        yaml.safe_dump(contract, allow_unicode=True), encoding="utf-8"
+    )
+    (prompts / "schemas.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "roles": {
+                    "business-analyst": {
+                        "prompt": "prompts/roles/business-analyst.md",
+                        "fields": {
+                            "personas": {"type": "array", "items": "object"},
+                            "open_questions": {"type": "array", "items": "string"},
+                            "contour": {"type": "string"},
+                        },
+                    }
+                },
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    # Шаблон нужен проверке колонок: без него артефакт выглядит «без шаблона».
+    templates = tmp_path / "templates"
+    templates.mkdir(exist_ok=True)
+    (templates / "personas.md").write_text(
+        "# Персоны\n\n| Персона | Роль |\n|---|---|\n", encoding="utf-8"
+    )
+    (templates / "open-questions.md").write_text(
+        "# Открытые вопросы\n\n| ID |\n|---|\n", encoding="utf-8"
+    )
+
+
+def test_uncovered_role_field_is_reported(tmp_path: Path) -> None:
+    """Поле ответа роли, не покрытое контрактом, — проблема.
+
+    Проверка была односторонней: «объявленное поле существует» проверялось,
+    а «существующее поле объявлено» — нет. Из-за этого 49 полей ответов
+    ролей не попадали ни в один артефакт, и расхождение замечал только
+    человек (F054).
+    """
+    _write_contract(tmp_path, _dropped_contract([]))
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any("не покрыто контрактом" in problem for problem in problems), problems
+
+
+def test_dropped_field_with_reason_is_accepted(tmp_path: Path) -> None:
+    """Явно отброшенное поле с причиной — не проблема.
+
+    Часть полей ответа роли не должна попадать в артефакт: `orchestrator.mode`
+    существует не для таблицы, а для маршрутизации прогона. Запрещать такое
+    молча нельзя — значит, объявление обязано быть явным и с причиной.
+    """
+    _write_contract(
+        tmp_path,
+        _dropped_contract(
+            [
+                {
+                    "role": "business-analyst",
+                    "field": "contour",
+                    "reason": "несёт контур, но контракт его пока не проводит",
+                }
+            ]
+        ),
+    )
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert not [p for p in problems if "не покрыто контрактом" in p], problems
+
+
+def test_dropped_field_without_reason_is_reported(tmp_path: Path) -> None:
+    """Объявление без причины — проблема: объяснение обязательно.
+
+    Иначе `dropped_fields` превращается в тихий allowlist, который ничего не
+    объясняет, — то же самое, что мы чиним, только в другой форме.
+    """
+    _write_contract(
+        tmp_path,
+        _dropped_contract([{"role": "business-analyst", "field": "personas"}]),
+    )
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any("без причины" in problem for problem in problems), problems
+
+
+def test_dropped_unknown_field_is_reported(tmp_path: Path) -> None:
+    """Объявление поля, которого нет в ответе роли, — проблема.
+
+    Allowlist, который ссылается на несуществующие поля, ничего не
+    разрешает: реальное расхождение он всё равно пропустит.
+    """
+    _write_contract(
+        tmp_path,
+        _dropped_contract(
+            [
+                {
+                    "role": "business-analyst",
+                    "field": "нет_такого_поля",
+                    "reason": "несуществующее поле",
+                }
+            ]
+        ),
+    )
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any("нет_такого_поля" in problem for problem in problems), problems
+
+
+def test_stale_dropped_declaration_is_reported(tmp_path: Path) -> None:
+    """Объявление закрытого долга — проблема: оно описывает несуществующий долг.
+
+    Объявление с `task` — это долг: поле должно попасть в артефакт. Когда долг
+    закрыт, объявление надо удалить. Оставить его молча — значит сохранить
+    запись о несуществующей проблеме, то есть ту же тихую правду, ради
+    устранения которой объявление и введено.
+
+    Поле `personas` покрыто колонкой артефакта — значит долг на него закрыт,
+    и объявление устарело.
+    """
+    _write_contract(
+        tmp_path,
+        _dropped_contract(
+            [
+                {
+                    "role": "business-analyst",
+                    "field": "personas",
+                    "reason": "должно было попасть в отдельный артефакт",
+                    "task": "D1",
+                }
+            ]
+        ),
+    )
+    from check_artifact_contract import check_all as check_all_at
+
+    problems = check_all_at(tmp_path)
+    assert any("устарело" in problem for problem in problems), problems
+
+
+def test_contract_declares_every_dropped_field() -> None:
+    """Живой контракт объявляет каждое поле, не попадающее в артефакты.
+
+    F049: 52 поля из 66 ответов ролей не вели ни в один артефакт. Без явного
+    объявления это выглядит как «так задумано», а на деле означает, что ответ
+    роли молча исчезает.
+    """
+    contract = yaml.safe_load(
+        (ROOT / "prompts" / "artifact-contract.yaml").read_text(encoding="utf-8")
+    )
+    dropped = {
+        (str(entry.get("role")), str(entry.get("field")))
+        for entry in contract.get("dropped_fields") or []
+    }
+    assert dropped, "контракт не объявляет ни одного отброшенного поля"
+
+    schemas = yaml.safe_load(
+        (ROOT / "prompts" / "schemas.yaml").read_text(encoding="utf-8")
+    )
+    covered = _covered_fields(contract)
+    for role, spec in schemas["roles"].items():
+        for field in spec.get("fields", {}):
+            if field in covered.get(role, set()):
+                continue
+            assert (role, field) in dropped, (
+                f"поле «{role}.{field}» не покрыто контрактом и не объявлено "
+                "в dropped_fields"
+            )

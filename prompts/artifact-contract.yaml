@@ -54,6 +54,209 @@
 
 version: 1
 
+# Поля ответа ролей, которые не ведут в артефакт.
+#
+# Зачем. Контракт проверялся в одну сторону: «объявленное поле ответа
+# существует». Обратной не было, поэтому 52 поля из 66 ответов ролей не
+# попадали ни в один артефакт, и расхождение замечал только человек (F049,
+# F054). Теперь каждое поле либо ведёт в артефакт, либо объявлено здесь.
+#
+# Два вида объявлений:
+#
+# - без `task` — поле осознанно не выводится: оно не для артефакта
+#   (маршрутизация прогона, служебные поля вызова, дубликаты полей других
+#   ролей);
+# - с `task` — известный долг: поле должно попасть в артефакт, но ещё не
+#   попало. Имя задачи делает долг видимым. Когда долг закрыт,
+#   `check_artifact_contract` требует удалить объявление — иначе оно
+#   описывает несуществующую проблему.
+
+dropped_fields:
+
+  - role: architect
+    field: components
+    reason: должно попасть в spec.md §9 — источник для C4 и DFD
+    task: D2
+  - role: architect
+    field: integrations
+    reason: должно попасть в spec.md §5 рядом с интеграциями SA
+    task: D2
+  - role: architect
+    field: observability
+    reason: должно попасть в spec.md §9 как требования к наблюдаемости
+    task: D2
+  - role: architect
+    field: open_questions
+    reason: вопросы Architect должны попасть в реестр open-questions.md
+    task: D5
+  - role: architect
+    field: risk_controls
+    reason: должно попасть в risk-register.md или spec.md §9
+    task: D2
+  - role: business-analyst
+    field: as_is
+    reason: должно попасть в business-requirements.md §AS-IS
+    task: D1
+  - role: business-analyst
+    field: contour
+    reason: должно попасть в brief.md §Контур — от него зависит BA-03
+    task: D1
+  - role: business-analyst
+    field: to_be
+    reason: должно попасть в business-requirements.md §TO-BE
+    task: D1
+  - role: critic
+    field: open_questions
+    reason: вопросы критика должны попасть в реестр open-questions.md
+    task: D5
+  - role: designer
+    field: accessibility
+    reason: должно попасть в cjm.md как доступность touchpoint — от него зависит SA-08
+    task: D3
+  - role: designer
+    field: cjm
+    reason: должно попасть в cjm.md — единственный артефакт роли Designer
+    task: D3
+  - role: designer
+    field: friction_points
+    reason: должно попасть в cjm.md как «боль» этапа
+    task: D3
+  - role: designer
+    field: localization
+    reason: должно попасть в cjm.md как локализация touchpoint
+    task: D3
+  - role: designer
+    field: presentation
+    reason: должно попасть в run-report.md §«Пакеты диаграмм»
+    task: D3
+  - role: designer
+    field: screens
+    reason: должно попасть в cjm.md как touchpoint этапа
+    task: D3
+  - role: designer
+    field: user_flows
+    reason: должно попасть в cjm.md как этапы пути
+    task: D3
+  - role: product-manager
+    field: constraints
+    reason: должно попасть в brief.md §Ограничения — от него зависит BA-08
+    task: D1
+  - role: product-manager
+    field: out_of_scope
+    reason: должно попасть в brief.md §Цель как граница scope
+    task: D1
+  - role: product-manager
+    field: problem_statement
+    reason: должно попасть в brief.md §Вопрос — от него зависит BA-01
+    task: D1
+  - role: product-manager
+    field: success_metric
+    reason: должно попасть в brief.md §Цель — от него зависит BA-02
+    task: D1
+  - role: project-manager
+    field: open_questions
+    reason: вопросы Project Manager должны попасть в реестр open-questions.md
+    task: D5
+  - role: project-manager
+    field: planning
+    reason: должно попасть в plan.json
+    task: D4
+  - role: project-manager
+    field: review_points
+    reason: должно попасть в plan.json
+    task: D4
+  - role: project-manager
+    field: roadmap
+    reason: должно попасть в plan.json
+    task: D4
+  - role: project-manager
+    field: tasks
+    reason: должно попасть в plan.json — план сейчас копируется целиком, поле не разбирается
+    task: D4
+  - role: system-analyst
+    field: integrations
+    reason: должно попасть в spec.md §5 — от него зависит SA-04
+    task: D2
+  - role: system-analyst
+    field: spec
+    reason: черновик спецификации — должен попасть в spec.md §1–§4
+    task: D2
+  - role: business-analyst
+    field: assumptions
+    reason: допущения BA помечаются в артефактах ролей; отдельного файла нет
+  - role: critic
+    field: findings
+    reason: находки критика — раздел validation-report.md «Находки» (E2E-GATES-0.8)
+  - role: critic
+    field: verdict
+    reason: вердикт критика — раздел validation-report.md «Итог» (E2E-GATES-0.8)
+  - role: fact-check
+    field: inputs
+    reason: вход субагента — служебное поле вызова, не артефакт
+  - role: fact-check
+    field: name
+    reason: имя субагента — служебное поле вызова, не артефакт
+  - role: fact-check
+    field: outputs
+    reason: выход субагента — пишется в hallucination-log.md (E2E-GATES-0.8)
+  - role: fact-check
+    field: role
+    reason: роль субагента — служебное поле вызова, не артефакт
+  - role: gate-reviewer
+    field: checks
+    reason: вердикт по пунктам — часть вердикта, пишется в §«Гейты» (E2E-GATES-0.6)
+  - role: gate-reviewer
+    field: gate
+    reason: имя гейта — часть вердикта, пишется в §«Гейты» (E2E-GATES-0.6)
+  - role: gate-reviewer
+    field: missing
+    reason: список проваленных пунктов — часть вердикта (E2E-GATES-0.6)
+  - role: gate-reviewer
+    field: return_to
+    reason: этап возврата — часть вердикта (E2E-GATES-0.6)
+  - role: gate-reviewer
+    field: status
+    reason: статус гейта — часть вердикта, пишется в §«Гейты» (E2E-GATES-0.6)
+  - role: orchestrator
+    field: artifacts
+    reason: список созданных файлов — ведёт run-report.md §«Созданные артефакты»
+  - role: orchestrator
+    field: assumptions
+    reason: допущения оркестратора дублируются допущениями ролей в артефактах
+  - role: orchestrator
+    field: completeness
+    reason: оценка полноты — внутреннее состояние оркестратора
+  - role: orchestrator
+    field: gate
+    reason: вердикт гейта идёт отдельным вызовом роли gate-reviewer
+  - role: orchestrator
+    field: mode
+    reason: маршрутизация прогона, не содержимое артефакта
+  - role: orchestrator
+    field: next
+    reason: следующий шаг — ведёт run-report.md §«Следующий шаг для человека»
+  - role: orchestrator
+    field: questions
+    reason: вопросы оркестратора дублируются вопросами ролей в реестре
+  - role: orchestrator
+    field: stage
+    reason: этап пайплайна, живёт в run-report.md §«Журнал стадий» (L3-0.4)
+  - role: product-manager
+    field: assumptions
+    reason: допущения PM помечаются в артефактах ролей; отдельного файла нет
+  - role: product-manager
+    field: discovery
+    reason: результат discovery — дневник исследования, не спецификация
+  - role: product-manager
+    field: risk_appetite
+    reason: аппетит к риску — нет колонки в шаблонах; измеряется риск-регистром
+  - role: product-manager
+    field: variants
+    reason: альтернативные варианты продукта — обсуждаются с заказчиком, не артефакт спеки
+  - role: system-analyst
+    field: assumptions
+    reason: допущения SA помечаются в артефактах ролей; отдельного файла нет
+
 artifacts:
   # ------------------------------------------------------------------ персоны
   - file: personas.md

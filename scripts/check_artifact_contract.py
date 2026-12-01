@@ -34,7 +34,7 @@ from typing import Any, cast
 import yaml
 
 from idea_to_spec.paths import REPO_ROOT
-from idea_to_spec.recipes import RECIPE_FIELDS, recipe_problems
+from idea_to_spec.recipes import RECIPE_FIELDS, RECIPE_ROLE_SOURCES, recipe_problems
 
 #: Контракт артефактов.
 CONTRACT_PATH = Path("prompts") / "artifact-contract.yaml"
@@ -318,6 +318,148 @@ def _check_section_recipes(
     return problems
 
 
+def _covered_fields(contract: dict[str, Any]) -> dict[str, set[str]]:
+    """Собрать поля ответа ролей, которые контракт ведёт в артефакты.
+
+    Зачем. Обратная сторона контракта: не «объявленное поле существует», а
+    «существующее поле куда-то ведёт». Проверка была односторонней, и
+    из-за этого 49 полей ответов ролей не попадали ни в один артефакт —
+    ответ роли молча исчезал, а прогон выглядел собранным (F049, F054).
+
+    Учитываются три вида рецептов: поле-источник артефакта (`source`),
+    путь в колонке (`columns[].path`) и поля, которые читает рецепт
+    (рецепты артефакта и секций).
+
+    Args:
+        contract: Разобранный контракт артефактов.
+
+    Returns:
+        Отображение «роль → множество полей ответа, ведущих в артефакты».
+    """
+
+    covered: dict[str, set[str]] = {}
+
+    def add(role: str, field: str) -> None:
+        if role and field:
+            covered.setdefault(role, set()).add(field)
+
+    # Рецепты, реально объявленные контрактом. Покрытие от рецепта, которого
+    # в контракте нет, — выдумка: иначе поле считалось бы покрытым, хотя
+    # сборщик его не читает.
+    used_recipes: set[str] = set()
+    for artifact in contract.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        recipe = str(artifact.get("recipe") or "")
+        if recipe:
+            used_recipes.add(recipe)
+        sections = artifact.get("sections")
+        if isinstance(sections, list):
+            for section in sections:
+                if isinstance(section, dict):
+                    section_recipe = str(section.get("recipe") or "")
+                    if section_recipe:
+                        used_recipes.add(section_recipe)
+
+    for artifact in contract.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        role = str(artifact.get("role") or "")
+        source = str(artifact.get("source") or "")
+        if source:
+            add(role, source)
+
+        columns = artifact.get("columns")
+        if isinstance(columns, dict):
+            for description in columns.values():
+                column_path, _fmt, column_recipe = _column_source(description)
+                if column_path:
+                    add(role, column_path.split(".")[0])
+                elif column_recipe:
+                    for field in RECIPE_FIELDS.get(column_recipe, ()):
+                        add(role, field)
+
+        # Рецепты артефакта и секций — источник может быть у другой роли.
+        artifact_recipe = str(artifact.get("recipe") or "")
+        for field in RECIPE_FIELDS.get(artifact_recipe, ()):
+            add(role, field)
+        sections = artifact.get("sections")
+        if isinstance(sections, list):
+            for section in sections:
+                if not isinstance(section, dict):
+                    continue
+                section_role = str(section.get("role") or "")
+                for field in RECIPE_FIELDS.get(str(section.get("recipe") or ""), ()):
+                    add(section_role, field)
+
+    # Рецепт, читающий несколько ролей (реестр вопросов): поля покрыты у
+    # каждой из них — но только если этот рецепт объявлен контрактом.
+    for recipe, fields in RECIPE_FIELDS.items():
+        if recipe not in used_recipes:
+            continue
+        for source_role, _owner in RECIPE_ROLE_SOURCES.get(recipe, ()):
+            for field in fields:
+                add(source_role, field)
+
+    return covered
+
+
+def _dropped_declarations(
+    contract: dict[str, Any],
+) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str], list[str]]:
+    """Разобрать объявления отброшенных полей.
+
+    Объявление отвечает на вопрос «почему это поле не попадает в артефакт».
+    Два вида ответа, и различать их важно:
+
+    - без `task` — поле осознанно не выводится (например, `orchestrator.mode`
+      существует не для таблицы, а для маршрутизации прогона);
+    - с `task` — известный долг: поле должно попасть в артефакт, но ещё не
+      попало. Имя задачи делает долг видимым, а не «так задумано».
+
+    Args:
+        contract: Разобранный контракт артефактов.
+
+    Returns:
+        Три части: «(роль, поле) → причина», «(роль, поле) → задача» и
+        список проблем самих объявлений.
+    """
+
+    reasons: dict[tuple[str, str], str] = {}
+    debts: dict[tuple[str, str], str] = {}
+    problems: list[str] = []
+    raw = contract.get("dropped_fields")
+    if raw is None:
+        return reasons, debts, problems
+    if not isinstance(raw, list):
+        return reasons, debts, ["dropped_fields: ожидался список объявлений"]
+
+    for index, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            problems.append(f"dropped_fields[{index}]: не объект")
+            continue
+        role = str(entry.get("role") or "")
+        field = str(entry.get("field") or "")
+        reason = str(entry.get("reason") or "").strip()
+        task = str(entry.get("task") or "").strip()
+        if not role or not field:
+            problems.append(f"dropped_fields[{index}]: не указаны role и field")
+            continue
+        if not reason:
+            problems.append(
+                f"dropped_fields[{index}]: поле «{role}.{field}» объявлено без причины"
+            )
+            continue
+        key = (role, field)
+        if key in reasons:
+            problems.append(f"dropped_fields[{index}]: поле «{role}.{field}» объявлено дважды")
+            continue
+        reasons[key] = reason
+        if task:
+            debts[key] = task
+    return reasons, debts, problems
+
+
 def check_artifact(
     artifact: dict[str, Any],
     root: Path,
@@ -473,6 +615,72 @@ def check_artifact(
     return problems
 
 
+def _check_field_coverage(
+    contract: dict[str, Any],
+    schema_fields: dict[str, set[str]],
+) -> list[str]:
+    """Проверить, что каждое поле ответа роли куда-то ведёт.
+
+    Зачем. Контракт проверялся в одну сторону: «объявленное поле ответа
+    существует». Обратной не было, поэтому поле, которое не ведёт ни в какой
+    артефакт, выглядело как «так задумано», хотя на деле означало, что ответ
+    роли молча исчезает (F049). Измерено: 49 из 66 полей.
+
+    Исключение — явное объявление в `dropped_fields` с причиной. Без
+    объявления поле не попадает в артефакт намеренно, и читатель контракта
+    должен видеть почему. Объявление без причины — проблема: иначе список
+    превращается в тихий allowlist (F054).
+
+    Args:
+        contract: Разобранный контракт артефактов.
+        schema_fields: Поля верхнего уровня ответа каждой роли.
+
+    Returns:
+        Список проблем (пустой, если каждое поле куда-то ведёт).
+    """
+
+    problems: list[str] = []
+    dropped, debts, declaration_problems = _dropped_declarations(contract)
+    problems.extend(declaration_problems)
+
+    covered = _covered_fields(contract)
+    for role, fields in schema_fields.items():
+        for field in sorted(fields):
+            if field in covered.get(role, set()):
+                continue
+            if (role, field) in dropped:
+                continue
+            problems.append(
+                f"поле ответа роли «{role}.{field}» не покрыто контрактом: "
+                "оно не ведёт ни в один артефакт — объявите его в "
+                "dropped_fields с причиной или проведите в артефакт"
+            )
+
+    # Объявленное поле, которого нет в ответе роли, ничего не разрешает.
+    for role, field in sorted(dropped):
+        if role not in schema_fields:
+            problems.append(
+                f"dropped_fields: роль «{role}» не объявлена в схемах ответов ролей"
+            )
+            continue
+        if field not in schema_fields[role]:
+            problems.append(
+                f"dropped_fields: у роли «{role}» нет поля «{field}» — "
+                "объявление ничего не разрешает"
+            )
+
+    # Объявление, которое устарело: поле уже ведёт в артефакт. Молча оставить
+    # его значило бы сохранить запись, которая описывает несуществующий долг —
+    # то есть ту же тихую правду, ради устранения которой объявление и введено.
+    for role, field in sorted(debts):
+        if field in covered.get(role, set()):
+            problems.append(
+                f"dropped_fields: поле «{role}.{field}» уже ведёт в артефакт — "
+                f"объявление устарело (долг «{debts[(role, field)]}» закрыт), удалите его"
+            )
+    return problems
+
+
 def check_all(root: Path = REPO_ROOT) -> list[str]:
     """Проверить контракт артефактов целиком.
 
@@ -506,6 +714,8 @@ def check_all(root: Path = REPO_ROOT) -> list[str]:
             problems.append(f"{CONTRACT_PATH.as_posix()}: артефакт «{name}» описан дважды")
         seen.add(name)
         problems.extend(check_artifact(artifact, root, schema_fields))
+
+    problems.extend(_check_field_coverage(contract, schema_fields))
     return problems
 
 

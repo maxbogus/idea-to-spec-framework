@@ -33,6 +33,7 @@ from typing import Any
 import yaml
 
 from idea_to_spec.paths import REPO_ROOT
+from idea_to_spec.recipes import RECIPE_ROLE_SOURCES
 
 #: Контракт артефактов.
 CONTRACT_PATH = Path("prompts") / "artifact-contract.yaml"
@@ -59,11 +60,11 @@ RISK_NAMES: dict[int, str] = {1: "low", 2: "low", 3: "medium", 4: "medium", 6: "
 #: Порядок важен: он определяет нумерацию `Q-1`, `Q-2`, … Сначала Product
 #: Manager (его вопросы блокируют бизнес-анализ), потом Business Analyst
 #: (блокируют системный анализ), потом System Analyst (блокируют архитектуру).
-QUESTION_SOURCES: tuple[tuple[str, str], ...] = (
-    ("product-manager", "Product Manager"),
-    ("business-analyst", "Business Analyst"),
-    ("system-analyst", "System Analyst"),
-)
+#:
+#: Список живёт в реестре рецептов (`idea_to_spec.recipes`), а не здесь:
+#: контракт артефактов и проверка покрытия должны знать, какие роли читает
+#: рецепт `questions`, иначе у них две правды (D029).
+QUESTION_SOURCES: tuple[tuple[str, str], ...] = RECIPE_ROLE_SOURCES["questions"]
 
 #: Статус нового вопроса в реестре: ответа ещё нет.
 OPEN_QUESTION_STATUS = "открыт"
