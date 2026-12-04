@@ -1,0 +1,39 @@
+# Entity-Relationship Diagram (sdd-001)
+
+> ER-diagram: сущности онтологии и связи (spec.md §6, AC-1)
+
+```mermaid
+er diagram {
+    entity Skill {
+        id <<pk>>
+        name
+        category
+        hierarchy_level
+    }
+    entity Tag {
+        id <<pk>>
+        name
+        category
+        is_abstract
+    }
+    entity Specialist {
+        id <<pk>>
+        name
+        skills
+        trust_markers
+        relevance_score
+    }
+    entity Profile {
+        id <<pk>>
+        specialist_id
+        trust_markers
+        voice_formatting
+        relevance_score
+    }
+
+    %% Relationships
+    Specialist ||--|{ Skill : possesses
+    Specialist ||--|{ Profile : has-profile
+    Tag ||--|{ Skill : categorized-under
+}
+```

@@ -1,0 +1,59 @@
+# State Machine (sdd-001)
+
+> State transitions для pipeline: scan→classify→cluster→templates→draft→validation→Spec-gate
+
+```mermaid
+stateDiagram-v2
+    [*] --> Scan
+    Scan --> Classify
+    Classify --> Cluster
+    Cluster --> Templates
+    Templates --> Draft
+    Draft --> Validation
+    Validation --> SpecGate
+    SpecGate --> [*]
+
+    %% States with entries/exits
+    state Scan {
+        [*] --> scan_start
+        scan_start --> scan_complete: онтология просканирована
+    }
+    state Classify {
+        [*] --> class_start
+        class_start --> classify_complete: BR-3 criteria met
+    }
+    state Cluster {
+        [*] --> cluster_start
+        cluster_start --> cluster_complete: skills grouped
+    }
+    state Templates {
+        [*] --> template_start
+        template_start --> template_complete: шаблоны сгенерированы
+    }
+    state Draft {
+        [*] --> draft_start
+        draft_start --> draft_complete: черновик готов к Spec-gate
+    }
+    state Validation {
+        [*] --> val_start
+        val_start --> val_complete: BR-1..BR-4 пройдены
+    }
+    state SpecGate {
+        [*] --> spec_start
+        spec_start --> spec_complete: Spec-gate пройден
+    }
+
+    %% Result notes
+    note right of SpecGate: artifacts written +
+    diagrams/ + validation-report.md
+
+    %% Style
+    state * fill:#e8f5e9,stroke:#2e7d32
+    Scan fill:#e3f2fd
+    Classify fill:#e3f2fd
+    Cluster fill:#e3f2fd
+    Templates fill:#e3f2fd
+    Draft fill:#fff3e0
+    Validation fill:#fff3e0
+    SpecGate fill:#c8e6c9
+```

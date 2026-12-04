@@ -1,0 +1,46 @@
+{
+  "run_id": "sdd-001",
+  "mode": "hybrid",
+  "status": "in_progress",
+  "issues": [],
+  "created": "2026-12-04T00:00:00",
+  "planning": {
+    "wbs": [
+      {"id": "WBS-1", "name": "Онтология и taxonomy", "tasks": ["T-1", "T-2"]},
+      {"id": "WBS-2", "name": "Агентный цикл и pipeline", "tasks": ["T-3", "T-7", "T-11"]},
+      {"id": "WBS-3", "name": "UX и CJM интеграция", "tasks": ["T-4", "T-8", "T-12"]},
+      {"id": "WBS-4", "name": "Интеграции иNFR", "tasks": ["T-5", "T-6", "T-10"]},
+      {"id": "WBS-5", "name": "Вопросы и принятие решений", "tasks": ["T-9", "T-13", "T-14", "T-15", "T-16", "T-17", "T-18"]}
+    ]
+  },
+  "tasks": [
+    {"id": "T-1", "title": "Онтология Skills/Tag", "status": "draft"},
+    {"id": "T-2", "title": "Prompt под адресатом", "status": "draft"},
+    {"id": "T-3", "title": "Архитектура агента", "status": "draft"},
+    {"id": "T-4", "title": "UX-триггеры доверия", "status": "draft"},
+    {"id": "T-5", "title": "API генерация артефактов", "status": "draft"},
+    {"id": "T-6", "title": "Валидация бизнес-правил", "status": "draft"},
+    {"id": "T-7", "title": "End-to-end use cases", "status": "draft"},
+    {"id": "T-8", "title": "Производительность < 2с", "status": "draft"},
+    {"id": "T-9", "title": "Подбор специалиста", "status": "draft"},
+    {"id": "T-10", "title": "Tone-of-Voice фильтр", "status": "draft"},
+    {"id": "T-11", "title": "BPMN pipeline", "status": "draft"},
+    {"id": "T-12", "title": "UX-first-page", "status": "draft"},
+    {"id": "T-13", "title": "Q-1 закрыт", "status": "draft"},
+    {"id": "T-14", "title": "Q-2 закрыт", "status": "draft"},
+    {"id": "T-15", "title": "Q-3 закрыт", "status": "draft"},
+    {"id": "T-16", "title": "Q-4 закрыт", "status": "draft"},
+    {"id": "T-17", "title": "FR-4 логирование", "status": "draft"},
+    {"id": "T-18", "title": "FR-5 fallback-auto", "status": "draft"}
+  ],
+  "artifacts": {
+    "spec.md": "verified",
+    "validation-report.md": "draft",
+    "risk-register.md": "draft",
+    "cjm.md": "verified",
+    "traceability-matrix.md": "verified",
+    "hallucination-log.md": "draft",
+    "human-oversight-plan.md": "verified",
+    "run-report.md": "draft"
+  }
+}

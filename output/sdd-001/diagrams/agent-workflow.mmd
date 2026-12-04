@@ -1,0 +1,49 @@
+# Agent Workflow (sdd-001)
+
+> Схема агента/субагента: сканирование→классификация→кластеризация→шаблоны→черновики
+
+```mermaid
+flowchart TD
+    %% Main agent loop
+    Scan["Scan: сканирование онтологии Skills/Tag"]
+    Class["Classify: классификация под BR-/FR-/UC- критерии"]
+    Cluster["Cluster: кластеризация похожих навыков/тегов"]
+    Templates["Templates: генерация шаблонов ответов/промптов"]
+    Draft["Draft: генерация черновиков артефактов"]
+    Validate["Validation: валидация Spec-gate"]
+
+    Scan --> Class --> Cluster --> Templates --> Draft --> Validate
+
+    %% Sub-agent triggers
+    sub_scan["Sub-agent: детальный сканирование регистра
+    (уточнение Q-otкрыт/закрыт)"]
+    sub_class["Sub-agent: переформулировкаprompt под тон-оф-voice (BR-2)"]
+
+    Draft --> sub_scan --> sub_class
+
+    %% Quality gates
+    gate_BR1["Gate: BR-1 (онтология complete)"]
+    gate_BR2["Gate: BR-2 (prompt under voice)"]
+    gate_BR3["Gate: BR-3 (architecture documented)"]
+    gate_BR4["Gate: BR-4 (UX trust markers)"]
+
+    Validate --> gate_BR1 --> gate_BR2 --> gate_BR3 --> gate_BR4
+
+    %% Output
+    spec_output["Output: spec.md artifacts +
+    diagrams/ + validation-report.md"]
+
+    gate_BR4 --> spec_output
+
+    style Scan fill:#e1f5fe,stroke:#015797
+    style Class fill:#e1f5fe,stroke:#015797
+    style Cluster fill:#e1f5fe,stroke:#015797
+    style Templates fill:#e1f5fe,stroke:#015797
+    style Draft fill:#e1f5fe,stroke:#015797
+    style Validate fill:#e1f5fe,stroke:#015797
+    style gate_BR1 fill:#c8e6c9,stroke:#2e7d32
+    style gate_BR2 fill:#c8e6c9,stroke:#2e7d32
+    style gate_BR3 fill:#c8e6c9,stroke:#2e7d32
+    style gate_BR4 fill:#c8e6c9,stroke:#2e7d32
+    spec_output fill:#ffeb3b,stroke:#f57f17
+```

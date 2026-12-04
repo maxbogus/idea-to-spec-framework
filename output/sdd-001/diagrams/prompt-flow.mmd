@@ -1,0 +1,38 @@
+# Prompt Flow (sdd-001)
+
+> Системный промпт подменяет "сырой" LLM-вывод под адресатом (BR-2, spec.md §13)
+
+```mermaid
+flowchart LR
+    %% Input
+    UserPrompt["User prompt (UC-1..UC-5)"]
+    PersonaSel["Persona selection (P-1..P-4)"]
+    ToneFilter["Tone-of-Voice filter (BR-2)"]
+    SystemPrompt["System prompt generation"]
+    LLMRaw["LLM raw output"]
+    FinalOutput["Final output (post-processing)"]
+
+    %% Flow
+    UserPrompt --> PersonaSel --> ToneFilter --> SystemPrompt --> LLMRaw --> FinalOutput
+
+    %% Quality gates
+    gate_voice["Gate: BR-2 (voice under P-1..P-4)"]
+    gate_content["Gate: content relevance (BR-3)"]
+
+    SystemPrompt --> gate_voice --> gate_content --> LLMRaw
+
+    %% Output
+    quality_output["Output: validated prompt + hallucination-log entries"]
+
+    gate_content --> quality_output
+
+    style UserPrompt fill:#e3f2fd,stroke:#1565c0
+    style PersonaSel fill:#e3f2fd,stroke:#1565c0
+    style ToneFilter fill:#e3f2fd,stroke:#1565c0
+    style SystemPrompt fill:#e3f2fd,stroke:#1565c0
+    style LLMRaw fill:#fff3e0,stroke:#ef6c00
+    style FinalOutput fill:#c8e6c9,stroke:#2e7d32
+    gate_voice fill:#c8e6c9,stroke:#2e7d32
+    gate_content fill:#c8e6c9,stroke:#2e7d32
+    quality_output fill:#ffeb3b,stroke:#f57f17
+```

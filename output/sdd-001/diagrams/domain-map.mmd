@@ -1,0 +1,32 @@
+# Domain Map (sdd-001)
+
+> Bounded contexts и связи между доменами (BR-диagrams removal — структура через QC-режимы, а не единый монолит)
+
+```mermaid
+tdigraph {
+    rankdir=LR;
+    node [shape=box, style=filled, color="#e3f2fd"];
+
+    %% Domains
+    DomainSkills [label="Skills Domain
+    (Skill Taxonomy, Tag categories)"];
+    DomainPrompt [label="Prompt Domain
+    (Tone-of-Voice, BR-2)"];
+    DomainUX [label="UX Domain
+    (Trust markers, BR-4)"];
+    DomainData [label="Data Domain
+    (PII, Privacy, G-4 Q-1..Q-4)"];
+
+    %% Connections
+    DomainSkills -> DomainPrompt [label="tones under skills"];
+    DomainPrompt -> DomainUX [label="trust markers by persona"];
+    DomainUX -> DomainData [label="PII handling in UX"];
+    DomainData -> DomainSkills [label="privacy in taxonomy"];
+
+    %% Styling
+    DomainSkills -> DomainPrompt;
+    DomainPrompt -> DomainUX;
+    DomainUX -> DomainData;
+    DomainData -> DomainSkills;
+}
+```
