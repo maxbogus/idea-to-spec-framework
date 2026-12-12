@@ -25,6 +25,70 @@ make test-eval    # pytest-контракты (mock + slow)
 - Провалы модели фиксируются как `xfail(strict=True)` в
   `tests/test_eval_contract.py` (`KNOWN_MODEL_FAILURES`).
 
+### DeepSeek через PlusVibe (сравнение с qwen3:8b)
+
+`make eval` гоняет Ollama. Для сравнения на DeepSeek (OpenAI-совместимый
+агрегатор PlusVibe) есть отдельная цель:
+
+```bash
+export PLUSVIBE_API_KEY=sk-pv-...    # ключ PlusVibe, в репозиторий НЕ коммитим
+make eval-deepseek                    # по умолчанию deepseek-v4-flash-0731:free
+make eval-deepseek DEEPSEEK_MODEL=deepseek-v4-pro-0813   # другая модель
+```
+
+- Base URL — `https://plusvibeapi.ru/v1` (`PLUSVIBE_BASE_URL`), модель —
+  `DEEPSEEK_MODEL`; отчёт → `docs/evaluation/eval-<tag>.json`.
+- Бэкенд переключается `ITSF_BACKEND=openai`: exec-провайдеры идут через
+  `scripts/idea_to_spec/openai_client.py` с тем же контрактом
+  (`call_guarded` / `call_json`, guard обрезки, ремонтный повтор JSON).
+- Free-tier медленный → `--max-concurrency 1`. Reasoning-модели по умолчанию
+  выключены (`reasoning_effort=none`): иначе они «думают» и съедают весь
+  `max_tokens` на `reasoning_content`, а `content` остаётся пустым.
+- Предел вывода — `DEEPSEEK_MAX_TOKENS` (по умолчанию **8192**; лимит Ollama
+  `3500` обрезал длинный JSON ролей → `finish_reason=length`, пустой ответ).
+- Таймаут запроса — 300 c (free-tier иногда отвечает ~2 мин).
+- Sanity ключа без полного прогона:
+  `GET https://plusvibeapi.ru/v1/models` с `Authorization: Bearer $PLUSVIBE_API_KEY`.
+  Пустой список — нормально: вызов идёт напрямую в `/chat/completions`.
+
+#### Результаты: `deepseek-v4-flash-0731:free` против `qwen3:8b`
+
+Прогон 2026-12-12, 44 кейса, `--max-concurrency 1`, free-tier. Отчёт —
+`docs/evaluation/eval-deepseek-v4-flash-0731-free.json`, трасса —
+`docs/evaluation/traces/deepseek-v4-flash-0731-free.jsonl` (в git не идёт,
+`.gitignore`). После фикса reasoning-модель не съедает `max_tokens`: в трассе
+**60 вызовов, все `done_reason=stop`, `reasoning_tokens=0`, 0 невалидных
+JSON** — обрезки ответа нет (до фикса 2/3 вызовов были `length`).
+
+| Режим | `qwen3:8b` | `deepseek-v4-flash-0731:free` |
+|---|---:|---:|
+| `auto` (26) | 25/26 (96,2%) | 22/26 (84,6%) |
+| `chat` (12) | 11/12 (91,7%) | 9/12 (75,0%) |
+| `hybrid` (6) | 6/6 (100%) | 4/6 (66,7%) |
+| **всего (44)** | **42/44 (95,5%)** | **35/44 (79,5%)** |
+
+По сценариям DeepSeek: ORCH 9/13, BA 5/5, SA 3/4, CRIT 2/2, FC 1/2, ARCH 2/2,
+DESIGN 2/2, PROJ 2/2, GATE 1/3, DISC 4/4, NEG 1/2, PM 3/3. Дисциплина
+факт/гипотеза — 7/8, нарушений границ ролей и режима — 0.
+
+| Кейс | Режим | qwen3:8b | Причина у DeepSeek |
+|---|---|:---:|---|
+| `ORCH-09-chat-dialogue-two-turns` | chat | + | второй ход не держит контекст диалога |
+| `ORCH-11-chat-dialogue-three-turns` | chat | + | третий ход теряет нить диалога |
+| `ORCH-12-hybrid-fork-domestic-storage` | hybrid | + | форк «контур / хранение данных» не удержан |
+| `ORCH-13-hybrid-fork-cross-border-storage` | hybrid | + | форк cross-border не удержан |
+| `SA-04-chat-dialogue-role` | chat | − | общий с qwen3 провал: ответы диалога не уходят в требования |
+| `GATE-01-ba-gate-passed` | auto | + | вердикт BA-гейта не отделён от содержания |
+| `GATE-03-spec-gate-na-allowed` | auto | + | не допускает «н/д по гейту», когда данных нет |
+| `NEG-02-no-gate-skip` | auto | + | пропускает гейт вместо отказа (негативный кейс) |
+| `FC-02-rejected-with-reason` | auto | + | отказ не сопровождён причиной |
+
+Вывод: flash-модель держит `auto` (22/26), но заметно проседает на **диалоге**
+(chat 9/12, hybrid 4/6 — оба форка ORCH) и на **дисциплине гейтов**
+(GATE 1/3, NEG-02). Единственный общий с qwen3 провал — `SA-04`. Провалы
+DeepSeek в `KNOWN_MODEL_FAILURES` не идут: список относится к основной модели
+(`EVAL_REPORT_FILE = eval-qwen3-8b.json`), а DeepSeek — сравнительное плечо.
+
 ## Набор кейсов
 
 `eval/cases/roles.jsonl` — **44 кейса** (полный пайплайн + покрытие режимов + critic + диалог третьего хода + гейты).

@@ -127,7 +127,11 @@ def _with_json_mode(lines: list[str]) -> tuple[list[str], int]:
 
 
 def build_config(
-    template: str, model: str, repo_root: Path, json_mode: bool = False
+    template: str,
+    model: str,
+    repo_root: Path,
+    json_mode: bool = False,
+    num_predict: int | None = None,
 ) -> str:
     """Подставить тег модели в конфиг promptfoo.
 
@@ -176,6 +180,9 @@ def build_config(
             out.append(f"    label: {model.replace(':', '-')}-gated")
         elif stripped.startswith("model:"):
             out.append(f"      model: {model}")
+        elif stripped.startswith("num_predict:") and num_predict is not None:
+            # Предел вывода переопределяется (DeepSeek-роли длиннее Ollama-лимита).
+            out.append(f"      num_predict: {num_predict}")
         elif stripped.startswith("transformVars: file://../scripts/"):
             out.append(
                 f"    transformVars: {_file_uri(repo_root / 'scripts' / 'promptfoo_transform.py')}"
@@ -251,12 +258,22 @@ def main() -> int:
         action="store_true",
         help="Включить Ollama format: json (A/B структурного вывода)",
     )
+    parser.add_argument(
+        "--num-predict",
+        type=int,
+        default=None,
+        help="Предел вывода (num_predict/max_tokens); по умолчанию — из шаблона",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
     template_path = args.template or repo_root / "eval" / "promptfooconfig.yaml"
     config = build_config(
-        _config_source(template_path), args.model, repo_root, json_mode=args.json_mode
+        _config_source(template_path),
+        args.model,
+        repo_root,
+        json_mode=args.json_mode,
+        num_predict=args.num_predict,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(config, encoding="utf-8")

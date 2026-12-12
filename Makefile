@@ -28,6 +28,14 @@ JSON_MODE ?=
 # рукописном журнале. Пути локальные и в .gitignore; переопределяются env.
 EVAL_TRACE ?= docs/evaluation/traces/$(OLLAMA_TAG).jsonl
 EVAL_RAW ?= docs/evaluation/raw/$(OLLAMA_TAG)
+# DeepSeek через PlusVibe (OpenAI-совместимый агрегатор). Ключ — из окружения
+# (`export PLUSVIBE_API_KEY=sk-pv-...`), в репозиторий не попадает.
+DEEPSEEK_MODEL ?= deepseek-v4-flash-0731:free
+PLUSVIBE_BASE_URL ?= https://plusvibeapi.ru/v1
+DEEPSEEK_TAG ?= $(subst :,-,$(DEEPSEEK_MODEL))
+# Предел вывода для DeepSeek: роли отдают длинный JSON, 3500 (лимит Ollama)
+# обрезал ответ. reasoning выключается в клиенте (reasoning_effort=none).
+DEEPSEEK_MAX_TOKENS ?= 8192
 # promptfoo ставится локально (`make eval-setup`). Родительский каталог не
 # используется: фреймворк переносится в чужой проект как самостоятельный.
 PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
@@ -37,7 +45,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -299,6 +307,24 @@ eval: check-promptfoo ## Прогнать eval-кейсы на локально�
 	@uv run python scripts/summarize_eval.py docs/evaluation/eval-$(OLLAMA_TAG).json
 	@echo "trace: $(EVAL_TRACE) | raw: $(EVAL_RAW)"
 	@rm -f .eval-config-$(OLLAMA_TAG).yaml
+
+eval-deepseek: check-promptfoo ## Eval на DeepSeek через PlusVibe (нужен PLUSVIBE_API_KEY)
+	@: "$${PLUSVIBE_API_KEY:?export PLUSVIBE_API_KEY=sk-pv-... (ключ PlusVibe)}"
+	@echo "==> promptfoo против $(DEEPSEEK_MODEL) (PlusVibe, free-tier)"
+	@mkdir -p docs/evaluation
+	@uv run python scripts/make_eval_config.py --model $(DEEPSEEK_MODEL) \
+		--num-predict $(DEEPSEEK_MAX_TOKENS) \
+		$(if $(JSON_MODE),--json-mode) \
+		--out $(CURDIR)/.eval-config-$(DEEPSEEK_TAG).yaml
+	@ITSF_BACKEND=openai ITSF_OPENAI_BASE_URL="$(PLUSVIBE_BASE_URL)" \
+		ITSF_OPENAI_API_KEY="$(PLUSVIBE_API_KEY)" \
+		ITSF_TRACE="docs/evaluation/traces/$(DEEPSEEK_TAG).jsonl" \
+		ITSF_RAW_DIR="docs/evaluation/raw/$(DEEPSEEK_TAG)" \
+		$(PROMPTFOO) eval -c .eval-config-$(DEEPSEEK_TAG).yaml --no-cache --no-progress-bar --max-concurrency 1 \
+		-o docs/evaluation/eval-$(DEEPSEEK_TAG).json 2>&1 | tail -8 || true
+	@uv run python scripts/summarize_eval.py docs/evaluation/eval-$(DEEPSEEK_TAG).json
+	@echo "trace: docs/evaluation/traces/$(DEEPSEEK_TAG).jsonl"
+	@rm -f .eval-config-$(DEEPSEEK_TAG).yaml
 
 eval-compare: ## Сравнить модели на eval-кейсах (make eval-compare MODELS="qwen3:8b qwen2.5:7b")
 	@for m in $(MODELS); do \

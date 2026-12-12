@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -35,8 +36,19 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from idea_to_spec import ollama_client, openai_client  # noqa: E402
 from idea_to_spec.input_gate import gate_input  # noqa: E402
-from idea_to_spec.ollama_client import call_json  # noqa: E402
+
+
+def _client() -> Any:
+    """Выбрать бэкенд по `ITSF_BACKEND` (по умолчанию — Ollama).
+
+    `ITSF_BACKEND=openai` переключает на OpenAI-совместимый API
+    (`scripts/idea_to_spec/openai_client.py`, PlusVibe/DeepSeek). Контракт
+    `call_json` у обоих модулей одинаковый.
+    """
+
+    return openai_client if os.environ.get("ITSF_BACKEND", "ollama") == "openai" else ollama_client
 
 
 def _load_context(raw: str) -> dict[str, Any]:
@@ -150,7 +162,7 @@ def main() -> int:
 
     # Ремонтный повтор при невалидном JSON делает клиент; печатаем ровно тот
     # текст, который вернула модель, — ассерт кейса должен видеть оригинал.
-    _payload, reply = call_json(prompt, options, name=_call_name(vars_block, contract))
+    _payload, reply = _client().call_json(prompt, options, name=_call_name(vars_block, contract))
     print(reply.text)
     return 0
 
