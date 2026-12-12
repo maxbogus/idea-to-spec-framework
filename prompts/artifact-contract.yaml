@@ -109,10 +109,6 @@ dropped_fields:
     reason: должно попасть в spec.md §9 как требования к наблюдаемости
     task: D2
   - role: architect
-    field: open_questions
-    reason: вопросы Architect должны попасть в реестр open-questions.md
-    task: D5
-  - role: architect
     field: risk_controls
     reason: должно попасть в risk-register.md или spec.md §9
     task: D2
@@ -128,10 +124,6 @@ dropped_fields:
     field: to_be
     reason: должно попасть в business-requirements.md §TO-BE
     task: D1
-  - role: critic
-    field: open_questions
-    reason: вопросы критика должны попасть в реестр open-questions.md
-    task: D5
   - role: designer
     field: accessibility
     reason: должно попасть в cjm.md как доступность touchpoint — от него зависит SA-08

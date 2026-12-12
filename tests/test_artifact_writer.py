@@ -169,6 +169,27 @@ def test_questions_recipe_is_not_a_noop(tmp_path: Path) -> None:
     assert text != template, "open-questions.md остался шаблоном"
 
 
+def test_architect_and_critic_questions_join_the_registry() -> None:
+    """D5: вопросы Architect и Critic попадают в реестр (TRUST-0.5).
+
+    До правки реестр собирал только PM/BA/SA: критик возвращал находки с
+    новыми вопросами, а диалог не видел, что уже спрошено.
+    """
+    from idea_to_spec.artifact_writer import _question_rows
+
+    rows = _question_rows(
+        {
+            "architect": {"open_questions": ["Какая нагрузка на чтение в пике?"]},
+            "critic": {"open_questions": ["Чем подтверждена метрика успеха 20%?"]},
+        }
+    )
+    owners = {row["owner"] for row in rows}
+    assert "Architect" in owners, owners
+    assert "Critic" in owners, owners
+    assert all(row["id"].startswith("Q-") for row in rows), "нет ID вопроса"
+    assert all(row["topic"] for row in rows), "у вопроса не выведена тема"
+
+
 def test_functional_requirements_keep_all_columns(tmp_path: Path) -> None:
     """Функциональные требования пишутся во все колонки шаблона."""
     write_run(tmp_path, _answers())
