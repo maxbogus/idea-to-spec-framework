@@ -1040,6 +1040,98 @@ def _write_matrix(
     return []
 
 
+#: Статус задачи → колонка Kanban-доски. Неизвестный статус → «To Do»:
+#: задача, у которой статус ещё не уточнён, не должна «исчезнуть» с доски.
+_KANBAN_COLUMNS: dict[str, str] = {
+    "todo": "To Do",
+    "in_progress": "In Progress",
+    "review": "Review",
+    "done": "Done",
+}
+
+
+def _kanban_cells(tasks: list[Mapping[str, Any]]) -> dict[str, str]:
+    """Сгруппировать задачи по статусу в колонки Kanban-доски.
+
+    Args:
+        tasks: Задачи из ответа Project Manager.
+
+    Returns:
+        Отображение «колонка → идентификаторы `T-*` через запятую».
+    """
+
+    grouped: dict[str, list[str]] = {name: [] for name in _KANBAN_COLUMNS.values()}
+    for task in tasks:
+        identifier = _cell_text(task.get("id"))
+        if not identifier:
+            continue
+        status = _cell_text(task.get("status")).strip().lower()
+        column = _KANBAN_COLUMNS.get(status, "To Do")
+        grouped[column].append(identifier)
+    return {name: ", ".join(ids) for name, ids in grouped.items()}
+
+
+def _write_kanban(
+    run_dir: Path,
+    answers: Mapping[str, Any],
+    root: Path,
+) -> list[str]:
+    """Собрать Kanban-доску — производный артефакт из статусов задач.
+
+    Доска — производная от плана: единственный источник статуса — `status`
+    задачи (`plan.json`), ручная правка доски расходится с планом. Строка
+    доски — одна; колонки — статусы, ячейки — идентификаторы `T-*`.
+
+    Args:
+        run_dir: Каталог прогона.
+        answers: Ответы ролей.
+        root: Корень репозитория (шаблон и контракт).
+
+    Returns:
+        Список написанных файлов.
+    """
+
+    plan = _role_answer(answers, "project-manager")
+    raw_tasks = plan.get("tasks")
+    if not isinstance(raw_tasks, list):
+        return []
+    tasks = [item for item in raw_tasks if isinstance(item, Mapping)]
+    if not tasks:
+        return []
+
+    contract = load_contract(root)
+    artifacts = contract.get("artifacts")
+    columns: Mapping[str, Any] = {}
+    template_name = "kanban-board.md"
+    anchor = "Kanban"
+    if isinstance(artifacts, list):
+        for artifact in artifacts:
+            if not isinstance(artifact, dict):
+                continue
+            if artifact.get("recipe") != "kanban":
+                continue
+            raw_columns = artifact.get("columns")
+            if isinstance(raw_columns, dict):
+                columns = raw_columns
+            template_name = str(artifact.get("template") or template_name)
+            anchor = str(artifact.get("anchor") or anchor)
+    if not columns:
+        return []
+
+    template_path = root / TEMPLATES_DIR / template_name
+    if not template_path.is_file():
+        return []
+    template_text = template_path.read_text(encoding="utf-8")
+
+    grouped = _kanban_cells(tasks)
+    row = [grouped.get(name, "") for name in columns]
+    table = _render_table(columns, [row])
+    text = _replace_table(template_text, anchor, table)
+    if _write_artifact(run_dir / "kanban-board.md", text, template_text):
+        return ["kanban-board.md"]
+    return []
+
+
 def _write_artifact(path: Path, text: str, template_text: str) -> bool:
     """Записать артефакт, если он ещё не заполнен.
 
@@ -1133,6 +1225,8 @@ def write_run(
                 written.extend(_write_spec(run_dir, answers, root))
             elif recipe == "questions":
                 written.extend(_write_questions(run_dir, answers, root))
+            elif recipe == "kanban":
+                written.extend(_write_kanban(run_dir, answers, root))
             continue
 
         role = str(artifact.get("role") or "")

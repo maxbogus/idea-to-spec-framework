@@ -29,7 +29,7 @@
 | System Analyst | требования → use cases, алгоритмы, спецификация | спецификация |
 | Architect | архитектура, интеграции, наблюдаемость | architecture decision |
 | Designer | пользовательские сценарии, визуализация | user flow / wireframe |
-| Project Manager | декомпозиция, план, риски | roadmap, risk register |
+| Project Manager | декомпозиция, план, риски, ресурсы, RACI | roadmap, risk register, RACI, resource plan, kanban |
 
 Каждая роль = промпт + схема вывода (см. `prompts/roles/`) + методы и скилы
 (см. `methods/`, `skills/`, `handout-index.md`). Диаграммы — производные
@@ -55,6 +55,11 @@ output/<run-id>/
   validation-report.md
   hallucination-log.md
   cjm.md
+  raci-matrix.md
+  resource-plan.md
+  data-mapping.md
+  kanban-board.md
+  incident-matrix.md
   sources/
     README.md
     manifest.jsonl

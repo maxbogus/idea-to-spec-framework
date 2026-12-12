@@ -55,6 +55,8 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "gates_table": (),
     # Ответ роли копируется целиком (plan.json).
     "copy": (),
+    # Kanban-доска — производная: из статусов задач `tasks[].status`.
+    "kanban": ("tasks",),
     # --- рецепты секций ---
     # Приоритезация скоупа (MoSCoW) — из `scope` Business Analyst.
     "scope": ("scope",),
@@ -108,6 +110,7 @@ IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
         "matrix",
         "spec",
         "questions",
+        "kanban",
         # Рецепты секций — все реализованы в `_apply_sections`.
         "scope",
         "acceptance_criteria",

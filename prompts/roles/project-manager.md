@@ -19,6 +19,13 @@
 10. Строишь Gantt-roadmap.
 11. Ставишь владельца (`owner`) и статус каждой задаче
     (Definition of Ready/DoD — в этом же промпте, раздел ниже).
+12. Строишь RACI-матрицу: по каждому deliverable — кто выполняет (`R`),
+    утверждает (`A`, ровно один на строку), консультирует (`C`),
+    информируется (`I`).
+13. Планируешь ресурсы (Skill & Capacity matrix): роль, навыки, доступные
+    часы, занятые часы, разрыв, покрываемые требования и задачи, тип работ.
+14. Для каждой задачи указываешь требуемую роль (`required_role`) и тип работ
+    (`work_type`) — это ответ на вопрос «какие роли нужны под требование».
 
 ## Скилы и методы
 
@@ -66,6 +73,8 @@
       "is_critical_path": true,
       "buffer_percent": 20,
       "owner": "...",
+      "required_role": "backend",
+      "work_type": "backend",
       "status": "todo|in_progress|done",
       "dor": {"passed": true, "missing": []},
       "dod": ["unit tests", "code review", "deployed to staging"]
@@ -79,6 +88,27 @@
       "impact": "low|med|high",
       "owner": "...",
       "control": "мера контроля: что делаем, чтобы риск не наступил"
+    }
+  ],
+  "raci": [
+    {
+      "deliverable": "API заметок",
+      "responsible": "backend",
+      "accountable": "tech lead",
+      "consulted": ["architect", "system-analyst"],
+      "informed": ["product-manager"]
+    }
+  ],
+  "resources": [
+    {
+      "role": "backend",
+      "skills": ["python", "fastapi"],
+      "capacity_hours": 80,
+      "allocated_hours": 60,
+      "gap": "",
+      "requirements": ["FR-1", "BR-1"],
+      "tasks": ["T-1"],
+      "work_types": ["backend"]
     }
   ],
   "roadmap": ["этап и результат"],
@@ -104,3 +134,15 @@
 > 10 для med-risk; без риска — 0. `dor.missing` — что ещё мешает начать:
 > пустой список означает «можно брать». `total_buffer_hours` — сумма
 > буферов, а не оценка сроков целиком.
+>
+> `required_role` — роль/компетенция, которой нужна задача; `work_type` — тип
+> работ (`backend` / `frontend` / `qa` / `data` / `ml` / `devops` /
+> `analysis` / `design` / …). Вместе с `requirement_refs` это даёт ответ
+> «какие роли нужны под требование»: требование → задача → роль/тип работ.
+>
+> `raci` обязателен: по каждому deliverable ровно один `A` (утверждающий).
+> Два `A` — значит, за результат не отвечает никто. `C` и `I` — массивы
+> ролей. `resources` — Skill & Capacity matrix: `capacity_hours` (доступно),
+> `allocated_hours` (занято), `gap` (перегрузка/запас), `requirements` /
+> `tasks` / `work_types` — что именно покрывает роль. `gap` пустой — нагрузки
+> сбалансированы; положительный — перегрузка.

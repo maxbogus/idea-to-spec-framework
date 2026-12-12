@@ -79,6 +79,7 @@ roles:
       nonfunctional_requirements: {type: array, items: object}
       integrations: {type: array, items: string}
       data: {type: array, items: string}
+      data_mapping: {type: array, items: object}
       assumptions: {type: array, items: string}
       spec: {type: string}
       open_questions: {type: array, items: string}
@@ -109,6 +110,8 @@ roles:
     fields:
       tasks: {type: array, items: object}
       risks: {type: array, items: object}
+      raci: {type: array, items: object}
+      resources: {type: array, items: object}
       roadmap: {type: array, items: string}
       review_points: {type: array, items: string}
       open_questions: {type: array, items: string}

@@ -417,6 +417,16 @@ def _sa() -> str:
             ],
             "integrations": ["сервис синхронизации"],
             "data": ["текст заметок — персональные данные; срок хранения — до удаления"],
+            "data_mapping": [
+                {
+                    "source_field": "note.text",
+                    "source_type": "string",
+                    "transform": "trim",
+                    "target_field": "notes.text",
+                    "target_type": "text",
+                    "pii": "да",
+                }
+            ],
             "assumptions": ["аудитория и монетизация не уточнены — допущение"],
             "spec": "черновик спецификации: цели, UC-1, FR-1, NFR-1",
             "open_questions": ["какой контур: B2C или B2B?"],
@@ -562,6 +572,8 @@ def _project_manager() -> str:
                     "is_critical_path": True,
                     "buffer_percent": 20,
                     "owner": "tech lead",
+                    "required_role": "backend",
+                    "work_type": "backend",
                     "status": "todo",
                     "dor": {"passed": True, "missing": []},
                     "dod": ["unit tests", "code review", "deployed to staging"],
@@ -587,6 +599,27 @@ def _project_manager() -> str:
                     "impact": "high",
                     "owner": "tech lead",
                     "control": "ретраи с экспоненциальной паузой и очередь недоставленных",
+                }
+            ],
+            "raci": [
+                {
+                    "deliverable": "API заметок",
+                    "responsible": "backend",
+                    "accountable": "tech lead",
+                    "consulted": ["architect", "system-analyst"],
+                    "informed": ["product-manager"],
+                }
+            ],
+            "resources": [
+                {
+                    "role": "backend",
+                    "skills": ["python", "fastapi"],
+                    "capacity_hours": 80,
+                    "allocated_hours": 24,
+                    "gap": "",
+                    "requirements": ["FR-1", "BR-1"],
+                    "tasks": ["T-1"],
+                    "work_types": ["backend"],
                 }
             ],
             "roadmap": ["MVP: создание и синхронизация", "beta: офлайн"],
@@ -893,6 +926,16 @@ def _sa_chat_requirements() -> str:
             ],
             "integrations": ["платёжный провайдер (СБП)", "карточная эквайринговая система"],
             "data": ["адрес доставки и контакты покупателя — ПДн, 152-ФЗ"],
+            "data_mapping": [
+                {
+                    "source_field": "order.address",
+                    "source_type": "string",
+                    "transform": "normalize",
+                    "target_field": "orders.delivery_address",
+                    "target_type": "text",
+                    "pii": "да",
+                }
+            ],
             "assumptions": [
                 "пороги uptime и RTO/RPO не заданы — допущение до SA-gate",
             ],

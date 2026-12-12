@@ -22,6 +22,7 @@
 | ключевой `UC-*` | BPMN 2.0 (визуал + XML) | `diagrams/bpmn-process.mmd`, `bpmn-process.bpmn` | SA |
 | ключевой поток (упрощённо) | Activity | `diagrams/activity.mmd` | Architect |
 | `roadmap` | Gantt | `diagrams/gantt.mmd` | PM |
+| `plan.json` (`tasks[]`, `depends_on`) | Dependency graph | `diagrams/dependency-graph.mmd` | PM |
 
 ## Форматы
 

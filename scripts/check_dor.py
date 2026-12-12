@@ -83,6 +83,7 @@ EXTENDED_DIAGRAMS: tuple[str, ...] = (
     "bpmn-process",
     "activity",
     "gantt",
+    "dependency-graph",
 )
 
 #: Полный набор `.mmd`.

@@ -67,6 +67,11 @@ output/<run-id>/
   hallucination-log.md
   cjm.md
   run-report.md
+  raci-matrix.md
+  resource-plan.md
+  data-mapping.md
+  kanban-board.md
+  incident-matrix.md
   sources/
     README.md
     manifest.jsonl
@@ -93,6 +98,7 @@ output/<run-id>/
     bpmn-process.bpmn
     activity.mmd
     gantt.mmd
+    dependency-graph.mmd
 ```
 
 Когда нужен расширенный уровень: несколько интеграций с внешними

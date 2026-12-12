@@ -50,6 +50,11 @@
 - `traceability-matrix.md`
 - `risk-register.md`
 - `human-oversight-plan.md`
+- `raci-matrix.md`
+- `resource-plan.md`
+- `data-mapping.md`
+- `kanban-board.md`
+- `incident-matrix.md`
 - `validation-report.md`
 - `hallucination-log.md`
 
@@ -189,4 +194,23 @@
 | ... | ... | ... | ... |
 
 Питает: `diagrams/state.mmd`.
+
+## 19. Организация работ (ресурсы, RACI, роли)
+
+> Delivery-планирование: ресурсы, ответственность и роли под требования.
+> Полные матрицы — в отдельных артефактах; здесь — сводка и связь с
+> требованиями.
+
+- **RACI.** По каждому deliverable — `R` / `A` / `C` / `I`, ровно один `A`
+  (`raci-matrix.md`). Два `A` — за результат не отвечает никто.
+- **Ресурсы (Skill & Capacity).** Роль, навыки, доступность, загрузка,
+  разрыв (`resource-plan.md`). Перегрузка (`Разрыв > 0`) — предмет решения PM.
+- **Какие роли нужны под требования / тип работ.** Каждая задача `T-*` в
+  `plan.json` несёт `required_role` и `work_type`; машинная связь —
+  `traceability-matrix.md` (`FR-*` → `T-*`) → `plan.json` (`T-*` →
+  `required_role` / `work_type`); сводка по ролям — в `resource-plan.md`.
+- **Kanban.** Статусы задач как доска `To Do / In Progress / Review / Done`
+  (`kanban-board.md`), производная от `plan.json`.
+- **Инциденты.** severity × impact и SLA (`incident-matrix.md`) — handoff в
+  часть 2 (эксплуатация, пост-релиз).
 

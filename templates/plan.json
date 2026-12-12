@@ -12,6 +12,8 @@
       "is_critical_path": true,
       "buffer_percent": 20,
       "owner": "backend",
+      "required_role": "backend",
+      "work_type": "backend",
       "status": "todo",
       "dor": {"passed": true, "missing": []},
       "dod": ["POST /notes отвечает 201", "unit + contract tests", "code review"]
@@ -49,6 +51,12 @@
   ],
   "risks": [
     {"id": "R-1", "description": "Платёжный провайдер не выбран", "likelihood": "med", "impact": "high", "owner": "pm"}
+  ],
+  "raci": [
+    {"deliverable": "API заметок", "responsible": "backend", "accountable": "tech lead", "consulted": ["architect"], "informed": ["pm"]}
+  ],
+  "resources": [
+    {"role": "backend", "skills": ["python", "fastapi"], "capacity_hours": 80, "allocated_hours": 60, "gap": "", "requirements": ["FR-1", "BR-1"], "tasks": ["T-1"], "work_types": ["backend"]}
   ],
   "roadmap": ["M1: API заметок", "M2: клиент и нагрузочный профиль"],
   "review_points": ["после T-1: пересмотр оценки T-3"],

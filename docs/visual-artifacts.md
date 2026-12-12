@@ -35,6 +35,7 @@
 | BPMN | `flowchart` + XML | extended | SA | standard |
 | Activity | `flowchart` | extended | Architect | standard (UML) |
 | Gantt | `gantt` | extended | PM | practice |
+| Dependency graph | `flowchart LR` | extended | PM | practice |
 | Жизненные циклы | `stateDiagram-v2` | behavior | SA | standard (UML) |
 | Карта доменов | `flowchart` + subgraphs | domain | SA | practice (DDD) |
 | Event Storming | `flowchart` + classDef | domain | SA | practice |
@@ -75,7 +76,7 @@
 | Профиль | Что требуется |
 |---|---|
 | `base` | use case, sequence, C4 C1–C2 |
-| `full` | base + ER, DFD L0–L3, C4 C3–C4, BPMN (`.mmd` + `.bpmn`), activity, gantt |
+| `full` | base + ER, DFD L0–L3, C4 C3–C4, BPMN (`.mmd` + `.bpmn`), activity, gantt, dependency-graph |
 | `startup` | base + ER + `state` |
 | `enterprise` | full + behavior, domain, process, data, architecture |
 | `ai` | full + behavior, data, ai |
@@ -84,6 +85,26 @@
 Проверка: `make check-dor RUN=<id> PROFILE=<profile>` — по умолчанию
 report-only; `STRICT=1` роняет гейт. Профиль `auto` выводится из состава
 файлов: есть расширенные — требуется полный набор.
+
+## 5a. Табличные артефакты (delivery-планирование)
+
+Часть «схем» на практике — таблицы, а не Mermaid-диаграммы (формат —
+контракт/матрица). Они не входят в DoR-профили диаграмм, но обязательны
+в прогоне и проверяются `make check-run` / `make check-artifact-contract`:
+
+| Артефакт | Что это | Владелец | Источник |
+|---|---|---|---|
+| `traceability-matrix.md` | RTM: цель → требование → задача → покрытие | PM (производная) | требования + план |
+| `risk-register.md` | Риск = Likelihood × Impact | PM | ответ PM `risks[]` |
+| `raci-matrix.md` | R/A/C/I по deliverable (ровно один A) | PM | ответ PM `raci[]` |
+| `resource-plan.md` | Skill & Capacity + allocation + роли/тип работ | PM | ответ PM `resources[]` |
+| `data-mapping.md` | Field-level маппинг источник → приёмник | SA | ответ SA `data_mapping[]` |
+| `kanban-board.md` | To Do / In Progress / Review / Done | PM (производная) | `plan.json` (`status`) |
+| `incident-matrix.md` | severity × impact + SLA (пост-релиз) | PM (агент) | передаётся в часть 2 |
+
+`gantt.mmd` и `dependency-graph.mmd` — диаграммы; остальные в таблице —
+таблицы. Разница принципиальна: таблицу проверяет структурный гейт, диаграмму
+валидирует рендер.
 
 ## 6. Инструменты
 

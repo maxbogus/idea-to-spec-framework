@@ -604,6 +604,12 @@ def plan_problems(data: object, known_requirements: set[str] | None = None) -> l
             problems.append(f"{task_id}: пустой title")
         if "estimate_hours" in entry and _positive_number(entry.get("estimate_hours")) is None:
             problems.append(f"{task_id}: estimate_hours должен быть положительным числом")
+        # required_role / work_type — ответ на «какие роли нужны под требование».
+        # Поле условное: старый план без него законен, но если объявлено — не пустое.
+        if "required_role" in entry and not str(entry.get("required_role") or "").strip():
+            problems.append(f"{task_id}: required_role указан, но пуст")
+        if "work_type" in entry and not str(entry.get("work_type") or "").strip():
+            problems.append(f"{task_id}: work_type указан, но пуст")
         raw_refs = entry.get("requirement_refs")
         if raw_refs is not None and not isinstance(raw_refs, list):
             problems.append(f"{task_id}: requirement_refs должен быть списком")

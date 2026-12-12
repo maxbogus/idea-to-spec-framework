@@ -75,7 +75,7 @@ version: 1
 #
 # 19/66 на 2026-12-01: 22 поля объявлены долгом (D1 7, D2 6, D3 7, D5 2).
 coverage:
-  min_covered: 19
+  min_covered: 22
 
 # Поля ответа ролей, которые не ведут в артефакт.
 #
@@ -331,6 +331,21 @@ artifacts:
       "Мера / Порог": measure
       "Метод проверки": method
 
+  # ------------------------------------------------------- маппинг данных
+  - file: data-mapping.md
+    template: data-mapping.md
+    producer: collector
+    role: system-analyst
+    anchor: "Маппинг данных"
+    source: data_mapping
+    columns:
+      "Source field": source_field
+      "Source type": source_type
+      Transform: transform
+      "Target field": target_field
+      "Target type": target_type
+      PII: pii
+
   # ---------------------------------------------------------------- use cases
   - file: use-cases.md
     template: use-cases.md
@@ -398,6 +413,50 @@ artifacts:
     role: project-manager
     copy: true
 
+  # -------------------------------------------------------- RACI-матрица
+  - file: raci-matrix.md
+    template: raci-matrix.md
+    producer: collector
+    role: project-manager
+    anchor: "RACI-матрица"
+    source: raci
+    columns:
+      Deliverable: deliverable
+      R: responsible
+      A: accountable
+      C: {path: consulted, format: list}
+      I: {path: informed, format: list}
+
+  # ---------------------------------------------- ресурсное планирование
+  - file: resource-plan.md
+    template: resource-plan.md
+    producer: collector
+    role: project-manager
+    anchor: "Skill & Capacity"
+    source: resources
+    columns:
+      Роль: role
+      Навыки: {path: skills, format: list}
+      "Доступно (ч)": capacity_hours
+      "Занято (ч)": allocated_hours
+      Разрыв: gap
+      Требования: {path: requirements, format: list}
+      Задачи: {path: tasks, format: list}
+      "Тип работ": {path: work_types, format: list}
+
+  # ------------------------------------------------------ Kanban-доска
+  - file: kanban-board.md
+    template: kanban-board.md
+    producer: collector
+    derived: true
+    recipe: kanban
+    anchor: "Kanban"
+    columns:
+      "To Do": todo
+      "In Progress": in_progress
+      Review: review
+      Done: done
+
   # ------------------------------------------------- артефакты агента и субагентов
   #
   # Эти файлы наполняет не сборщик, а агент в диалоге или субагент. Раньше
@@ -406,6 +465,9 @@ artifacts:
   # границу явной: эти файлы не ждёт сборщик.
   - file: human-oversight-plan.md
     template: human-oversight-plan.md
+    producer: agent
+  - file: incident-matrix.md
+    template: incident-matrix.md
     producer: agent
   - file: validation-report.md
     template: validation-report.md

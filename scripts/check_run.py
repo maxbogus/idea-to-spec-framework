@@ -1367,6 +1367,91 @@ def _contract_producers(root: Path) -> dict[str, str]:
     return result
 
 
+def _check_raci(text: str, problems: list[str]) -> None:
+    """Проверить RACI-матрицу: ровно один утверждающий (`A`) на deliverable.
+
+    Два `A` в строке — значит, за результат не отвечает никто; пустой `A` —
+    решение без владельца. Проверка условная: нет файла или нет новой
+    шапки — старый прогон принимается.
+
+    Args:
+        text: Текст `raci-matrix.md`.
+        problems: Список проблем (дополняется на месте).
+    """
+
+    if not text.strip():
+        return
+    rows = _rows(text)
+    header_index = -1
+    a_index = -1
+    for index, row in enumerate(rows):
+        norm = [cell.strip().lower() for cell in row]
+        if "deliverable" in norm and "a" in norm:
+            header_index = index
+            a_index = norm.index("a")
+            break
+    if header_index < 0:
+        return
+    for row in rows[header_index + 1 :]:
+        if len(row) <= a_index:
+            continue
+        cells = [cell.strip() for cell in row]
+        if all(set(cell) <= set("-: ") for cell in cells if cell):
+            continue  # разделитель шапки
+        if all(cell in {"", "...", "…"} for cell in cells):
+            continue  # пустая строка-заглушка
+        deliverable = cells[0] or "(без имени)"
+        approvers = [part for part in re.split(r"[,;/]", cells[a_index]) if part.strip()]
+        if len(approvers) != 1:
+            problems.append(
+                f"raci-matrix.md: у «{deliverable}» {len(approvers)} утверждающих "
+                "(A) — нужен ровно один"
+            )
+
+
+def _check_kanban(run_dir: Path, problems: list[str]) -> None:
+    """Проверить Kanban-доску: карточки совпадают с задачами плана.
+
+    Доска производная от `plan.json`; расхождение означает, что доску
+    правили руками или план изменился без пересборки. Проверка условная:
+    нет доски или нет плана — старый прогон принимается.
+
+    Args:
+        run_dir: Каталог прогона.
+        problems: Список проблем (дополняется на месте).
+    """
+
+    board_text = _read(run_dir / "kanban-board.md")
+    if not board_text.strip():
+        return
+    plan_path = run_dir / "plan.json"
+    if not plan_path.is_file():
+        return
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    raw_tasks = plan.get("tasks") if isinstance(plan, dict) else None
+    if not isinstance(raw_tasks, list):
+        return
+    plan_ids = {
+        str(task.get("id"))
+        for task in raw_tasks
+        if isinstance(task, dict) and task.get("id")
+    }
+    board_ids = set(re.findall(r"\bT-\d+\b", board_text))
+    missing = sorted(plan_ids - board_ids)
+    extra = sorted(board_ids - plan_ids)
+    if missing:
+        problems.append(
+            "kanban-board.md: задач из плана нет на доске: " + ", ".join(missing)
+        )
+    if extra:
+        problems.append(
+            "kanban-board.md: на доске задачи, которых нет в плане: " + ", ".join(extra)
+        )
+
+
 def template_artifacts_left_unfilled(
     run_dir: Path,
     templates_dir: Path,
@@ -1461,6 +1546,8 @@ def check_run(run_dir: Path) -> list[str]:
     _check_task_traceability(trac_text, defined["FR"], problems)
     _check_evidence(trac_text, problems)
     _check_plan(run_dir, trac_text, defined, problems)
+    _check_raci(_read(run_dir / "raci-matrix.md"), problems)
+    _check_kanban(run_dir, problems)
     _check_open_questions(_read(run_dir / "open-questions.md"), problems, run_dir)
     _check_gate_reports(_read(run_dir / "validation-report.md"), problems)
     problems.extend(

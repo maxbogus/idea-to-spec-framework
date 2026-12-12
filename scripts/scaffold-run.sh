@@ -93,12 +93,12 @@ done
 
 mkdir -p "$OUT/diagrams"
 
-artifacts="brief open-questions personas jtbd business-requirements functional-requirements nonfunctional-requirements use-cases spec traceability-matrix risk-register human-oversight-plan validation-report hallucination-log cjm run-report"
+artifacts="brief open-questions personas jtbd business-requirements functional-requirements nonfunctional-requirements use-cases spec traceability-matrix risk-register human-oversight-plan validation-report hallucination-log cjm run-report raci-matrix resource-plan data-mapping kanban-board incident-matrix"
 
 # Базовый уровень диаграмм — создаётся всегда.
 base_diagrams="use-case.mmd sequence.mmd c4-context.mmd c4-container.mmd"
 # Расширенный уровень — при full или all.
-extended_diagrams="er.mmd dfd-context.mmd dfd-level1.mmd dfd-level2.mmd dfd-level3.mmd c4-component.mmd c4-deployment.mmd bpmn-process.mmd activity.mmd gantt.mmd"
+extended_diagrams="er.mmd dfd-context.mmd dfd-level1.mmd dfd-level2.mmd dfd-level3.mmd c4-component.mmd c4-deployment.mmd bpmn-process.mmd activity.mmd gantt.mmd dependency-graph.mmd"
 
 created=0
 skipped=0
