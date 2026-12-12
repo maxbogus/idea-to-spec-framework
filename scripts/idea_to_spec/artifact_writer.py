@@ -702,6 +702,80 @@ def _apply_adr(text: str, answer: Mapping[str, Any]) -> str:
     return pattern.sub("\n".join(lines), text, count=1)
 
 
+def _replace_section_body(text: str, heading: str, body: str) -> str:
+    """Заменить тело раздела `## <heading>` на `body`, сохранив заголовок.
+
+    Пустое тело не оставляет шаблонный плейсхолдер: раздел получает пометку
+    «нет данных». Правило TRUST-0.2: пустое поле ответа роли — не повод
+    выдумывать значение.
+
+    Args:
+        text: Текст шаблона.
+        heading: Заголовок раздела без `## `.
+        body: Новое тело раздела.
+
+    Returns:
+        Текст с заменённым телом раздела (или исходный, если раздела нет).
+    """
+
+    rendered = body.strip() or "**нет данных** — роль не дала значения (допущение)."
+    pattern = re.compile(rf"## {re.escape(heading)}\n.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub(f"## {heading}\n\n{rendered}\n", text, count=1)
+
+
+def _apply_flat_section(text: str, heading: str, value: object) -> str:
+    """Заполнить плоский раздел строкой из ответа роли (AS-IS, TO-BE, Вопрос)."""
+
+    return _replace_section_body(text, heading, _cell_text(value))
+
+
+def _apply_brief_question(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §Вопрос brief.md из `problem_statement` Product Manager."""
+
+    return _apply_flat_section(text, "Вопрос", answer.get("problem_statement"))
+
+
+def _apply_brief_goal(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §Цель brief.md из `success_metric` и `out_of_scope` PM."""
+
+    parts: list[str] = []
+    metric = answer.get("success_metric")
+    if isinstance(metric, Mapping):
+        name = _cell_text(metric.get("name"))
+        target = _cell_text(metric.get("target"))
+        baseline = _cell_text(metric.get("baseline"))
+        line = f"**Метрика успеха:** {name}" if name else "**Метрика успеха:** нет данных"
+        if target:
+            line += f"; цель: {target}"
+        if baseline:
+            line += f"; база: {baseline}"
+        parts.append(line)
+    out_of_scope = answer.get("out_of_scope")
+    if isinstance(out_of_scope, list):
+        names = [_cell_text(item) for item in out_of_scope if _cell_text(item)]
+        if names:
+            parts.append("**Вне scope (граница):** " + ", ".join(names))
+    return _replace_section_body(text, "Цель", "\n\n".join(parts))
+
+
+def _apply_brief_constraints(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §Ограничения brief.md из `constraints` Product Manager."""
+
+    constraints = answer.get("constraints")
+    if not isinstance(constraints, list):
+        return _replace_section_body(text, "Ограничения", "")
+    body = "\n".join(f"- {_cell_text(item)}" for item in constraints if _cell_text(item))
+    return _replace_section_body(text, "Ограничения", body)
+
+
+def _apply_brief_contour(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §Контур brief.md из `contour` Business Analyst."""
+
+    return _apply_flat_section(text, "Контур", answer.get("contour"))
+
+
 def _apply_sections(
     text: str,
     artifact: Mapping[str, Any],
@@ -739,6 +813,18 @@ def _apply_sections(
             text = _apply_adr(text, answer)
         elif recipe == "data_section":
             text = _apply_data_section(text, answer)
+        elif recipe == "brief_question":
+            text = _apply_brief_question(text, answer)
+        elif recipe == "brief_goal":
+            text = _apply_brief_goal(text, answer)
+        elif recipe == "brief_constraints":
+            text = _apply_brief_constraints(text, answer)
+        elif recipe == "brief_contour":
+            text = _apply_brief_contour(text, answer)
+        elif recipe == "as_is":
+            text = _apply_flat_section(text, "AS-IS", answer.get("as_is"))
+        elif recipe == "to_be":
+            text = _apply_flat_section(text, "TO-BE", answer.get("to_be"))
     return text
 
 
@@ -1054,6 +1140,12 @@ def write_run(
         answer = _role_answer(answers, role)
         entries = answer.get(source_field)
         if not isinstance(entries, list):
+            # Артефакт без таблицы, но с секциями (brief.md): секции — его
+            # единственный носитель, таблицы у него нет.
+            if artifact.get("sections"):
+                text = _apply_sections(template_text, artifact, answers)
+                if _write_artifact(target, text, template_text):
+                    written.append(file_name)
             continue
         columns = artifact.get("columns")
         if not isinstance(columns, dict) or not columns:

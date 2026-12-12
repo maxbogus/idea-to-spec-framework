@@ -190,6 +190,31 @@ def test_architect_and_critic_questions_join_the_registry() -> None:
     assert all(row["topic"] for row in rows), "у вопроса не выведена тема"
 
 
+def test_brief_is_filled_from_pm_and_ba_answers(tmp_path: Path) -> None:
+    """D1: brief.md заполняется из PM (вопрос/цель/ограничения) и BA (контур)."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "brief.md").read_text(encoding="utf-8")
+    template = (
+        Path(__file__).resolve().parent.parent / "templates" / "brief-template.md"
+    ).read_text(encoding="utf-8")
+
+    assert text != template, "brief.md остался шаблоном"
+    assert "Пользователю нужно быстро" in text  # problem_statement (PM)
+    assert "Доля активных пользователей" in text  # success_metric.name (PM)
+    assert "бюджет не указан" in text.lower()  # constraints (PM)
+    assert "B2C" in text  # contour (BA)
+
+
+def test_business_requirements_as_is_and_to_be_are_filled(tmp_path: Path) -> None:
+    """D1: §AS-IS и §TO-BE business-requirements.md заполняются из ответа BA."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "business-requirements.md").read_text(encoding="utf-8")
+    assert "заметки в мессенджере" in text  # as_is (BA)
+    assert "приложение с синхронизацией" in text  # to_be (BA)
+
+
 def test_functional_requirements_keep_all_columns(tmp_path: Path) -> None:
     """Функциональные требования пишутся во все колонки шаблона."""
     write_run(tmp_path, _answers())

@@ -568,6 +568,17 @@ def check_artifact(
             problems.append(f"{file_name}: не указана роль-источник")
         return problems
 
+    # Артефакт, собранный только из секций (brief.md): таблицы у него нет,
+    # носитель один — разделы шаблона. Колонки не требуются (TRUST-0.2, F066).
+    section_only = artifact.get("sections")
+    if (
+        isinstance(section_only, list)
+        and section_only
+        and not source
+        and not isinstance(columns, dict)
+    ):
+        return problems
+
     # Производный артефакт (матрица, реестр вопросов, спецификация)
     # собирается не из ответа роли, а из других артефактов: роль-источник
     # у него нет, и колонки таблиц у него тоже нет — у него разделы.

@@ -112,18 +112,6 @@ dropped_fields:
     field: risk_controls
     reason: должно попасть в risk-register.md или spec.md §9
     task: D2
-  - role: business-analyst
-    field: as_is
-    reason: должно попасть в business-requirements.md §AS-IS
-    task: D1
-  - role: business-analyst
-    field: contour
-    reason: должно попасть в brief.md §Контур — от него зависит BA-03
-    task: D1
-  - role: business-analyst
-    field: to_be
-    reason: должно попасть в business-requirements.md §TO-BE
-    task: D1
   - role: designer
     field: accessibility
     reason: должно попасть в cjm.md как доступность touchpoint — от него зависит SA-08
@@ -152,22 +140,6 @@ dropped_fields:
     field: user_flows
     reason: должно попасть в cjm.md как этапы пути
     task: D3
-  - role: product-manager
-    field: constraints
-    reason: должно попасть в brief.md §Ограничения — от него зависит BA-08
-    task: D1
-  - role: product-manager
-    field: out_of_scope
-    reason: должно попасть в brief.md §Цель как граница scope
-    task: D1
-  - role: product-manager
-    field: problem_statement
-    reason: должно попасть в brief.md §Вопрос — от него зависит BA-01
-    task: D1
-  - role: product-manager
-    field: success_metric
-    reason: должно попасть в brief.md §Цель — от него зависит BA-02
-    task: D1
   - role: system-analyst
     field: integrations
     reason: должно попасть в spec.md §5 — от него зависит SA-04
@@ -253,6 +225,25 @@ dropped_fields:
     reason: допущения SA помечаются в артефактах ролей; отдельного файла нет
 
 artifacts:
+  # ------------------------------------------------------- бриф (вход, долг D1)
+  # `brief.md` создаёт `scaffold-run.sh` из `brief-template.md`; объявление в
+  # контракте делает его видимым для проверки заполненности и покрытия полей
+  # (F066). Секции заполняются рецептами из ответов PM (вопрос/цель/ограничения)
+  # и BA (контур) — разделы шаблона не меняются.
+  - file: brief.md
+    template: brief-template.md
+    producer: collector
+    role: product-manager
+    sections:
+      - recipe: brief_question
+        role: product-manager
+      - recipe: brief_goal
+        role: product-manager
+      - recipe: brief_constraints
+        role: product-manager
+      - recipe: brief_contour
+        role: business-analyst
+
   # ------------------------------------------------------------------ персоны
   - file: personas.md
     template: personas.md
@@ -294,6 +285,10 @@ artifacts:
       - recipe: scope
         role: business-analyst
       - recipe: acceptance_criteria
+        role: business-analyst
+      - recipe: as_is
+        role: business-analyst
+      - recipe: to_be
         role: business-analyst
     columns:
       ID: id

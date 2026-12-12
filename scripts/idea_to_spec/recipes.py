@@ -64,6 +64,19 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "adr": ("adr",),
     # Раздел «Данные и безопасность» — из `data` System Analyst.
     "data_section": ("data",),
+    # --- рецепты секций brief.md (TRUST-0.2, долг D1) ---
+    # Вопрос, который решаем, — из `problem_statement` Product Manager.
+    "brief_question": ("problem_statement",),
+    # Цель и граница scope — из `success_metric` и `out_of_scope` PM.
+    "brief_goal": ("success_metric", "out_of_scope"),
+    # Ограничения — из `constraints` PM.
+    "brief_constraints": ("constraints",),
+    # Контур — из `contour` Business Analyst.
+    "brief_contour": ("contour",),
+    # --- рецепты секций business-requirements.md (долг D1) ---
+    # AS-IS / TO-BE — из одноимённых полей Business Analyst.
+    "as_is": ("as_is",),
+    "to_be": ("to_be",),
 }
 
 #: Рецепты, которые читают ответы НЕСКОЛЬКИХ ролей: рецепт → список пар
@@ -95,11 +108,17 @@ IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
         "matrix",
         "spec",
         "questions",
-        # Рецепты секций — все четыре реализованы в `_apply_sections`.
+        # Рецепты секций — все реализованы в `_apply_sections`.
         "scope",
         "acceptance_criteria",
         "adr",
         "data_section",
+        "brief_question",
+        "brief_goal",
+        "brief_constraints",
+        "brief_contour",
+        "as_is",
+        "to_be",
     }
 )
 
