@@ -334,3 +334,22 @@ def test_risk_score_is_computed(tmp_path: Path) -> None:
 
     assert header[4] == "Risk"
     assert first[4]
+
+
+def test_spec_integrations_and_components_are_filled(tmp_path: Path) -> None:
+    """§5 (интеграции) и §9 (C4/DFD) собираются из ответов ролей (TRUST-0.3)."""
+    write_run(tmp_path, _answers())
+
+    spec = (tmp_path / "spec.md").read_text(encoding="utf-8")
+
+    # §5 — из system-analyst.integrations и architect.integrations.
+    assert "## 5. Интеграции" in spec
+    assert "сервис синхронизации" in spec  # System Analyst
+    assert "Sync Service" in spec  # цель интеграции Architect
+    assert "REST/JSON" in spec
+    # §9 — из architect.components (C4 + DFD).
+    assert "## 9. Архитектура и процессы" in spec
+    assert "Notes API" in spec
+    # шаблонный плейсхолдер не остался
+    assert "Presentation — ..." not in spec
+

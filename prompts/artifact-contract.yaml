@@ -75,7 +75,7 @@ version: 1
 #
 # 19/66 на 2026-12-01: 22 поля объявлены долгом (D1 7, D2 6, D3 7, D5 2).
 coverage:
-  min_covered: 22
+  min_covered: 34
 
 # Поля ответа ролей, которые не ведут в артефакт.
 #
@@ -96,14 +96,6 @@ coverage:
 
 dropped_fields:
 
-  - role: architect
-    field: components
-    reason: должно попасть в spec.md §9 — источник для C4 и DFD
-    task: D2
-  - role: architect
-    field: integrations
-    reason: должно попасть в spec.md §5 рядом с интеграциями SA
-    task: D2
   - role: architect
     field: observability
     reason: должно попасть в spec.md §9 как требования к наблюдаемости
@@ -140,10 +132,6 @@ dropped_fields:
     field: user_flows
     reason: должно попасть в cjm.md как этапы пути
     task: D3
-  - role: system-analyst
-    field: integrations
-    reason: должно попасть в spec.md §5 — от него зависит SA-04
-    task: D2
   - role: system-analyst
     field: spec
     reason: черновик спецификации — должен попасть в spec.md §1–§4
@@ -401,6 +389,10 @@ artifacts:
     derived: true
     recipe: spec
     sections:
+      - recipe: integrations
+        role: system-analyst
+      - recipe: components
+        role: architect
       - recipe: adr
         role: architect
       - recipe: data_section

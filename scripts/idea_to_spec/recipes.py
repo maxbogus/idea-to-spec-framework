@@ -66,6 +66,10 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "adr": ("adr",),
     # Раздел «Данные и безопасность» — из `data` System Analyst.
     "data_section": ("data",),
+    # Интеграции (§5 spec.md) — из `integrations` System Analyst и Architect.
+    "integrations": ("integrations",),
+    # Архитектура (§9 spec.md): C4-компоненты и DFD — из `components` Architect.
+    "components": ("components",),
     # --- рецепты секций brief.md (TRUST-0.2, долг D1) ---
     # Вопрос, который решаем, — из `problem_statement` Product Manager.
     "brief_question": ("problem_statement",),
@@ -99,6 +103,12 @@ RECIPE_ROLE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
         ("architect", "Architect"),
         ("critic", "Critic"),
     ),
+    # §5 spec.md собирается из интеграций двух ролей: System Analyst даёт
+    # внешние системы (строки), Architect — направления и контракты (объекты).
+    "integrations": (
+        ("system-analyst", "System Analyst"),
+        ("architect", "Architect"),
+    ),
 }
 
 #: Рецепты, которые писатель умеет исполнить.
@@ -116,6 +126,8 @@ IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
         "acceptance_criteria",
         "adr",
         "data_section",
+        "integrations",
+        "components",
         "brief_question",
         "brief_goal",
         "brief_constraints",

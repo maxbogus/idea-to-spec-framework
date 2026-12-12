@@ -618,6 +618,164 @@ def _apply_data_section(text: str, answer: Mapping[str, Any]) -> str:
     return pattern.sub("\n".join(lines), text, count=1)
 
 
+def _apply_integrations(text: str, answers: Mapping[str, Any]) -> str:
+    """Заполнить раздел «5. Интеграции» из интеграций двух ролей (TRUST-0.3, D2).
+
+    §5 раньше был пустой таблицей: `system-analyst.integrations` есть в ответе
+    роли, но не вёл в артефакт (F051), а `architect.integrations` не
+    использовался вовсе (F052). От §5 зависит пункт SA-04 гейта.
+
+    Строки берутся из двух источников и не дублируются:
+    - Architect: направление (`from` → `to`), контракт и безопасность —
+      самая полная запись;
+    - System Analyst: имя внешней системы (строка) — заносится, если оно
+      не совпало с целью интеграции Architect.
+
+    Args:
+        text: Текст шаблона.
+        answers: Ответы ролей (нужны обе роли).
+
+    Returns:
+        Текст с заполненным разделом (или исходный, если интеграций нет).
+    """
+
+    rows: list[list[str]] = []
+    seen: set[str] = set()
+
+    architect = _role_answer(answers, "architect").get("integrations")
+    if isinstance(architect, list):
+        for entry in architect:
+            if not isinstance(entry, Mapping):
+                continue
+            from_system = _cell_text(entry.get("from"))
+            to_system = _cell_text(entry.get("to"))
+            contract = _cell_text(entry.get("contract"))
+            security = _cell_text(entry.get("security"))
+            if not (from_system or to_system or contract):
+                continue
+            cell = contract + (f" (безопасность: {security})" if security else "")
+            rows.append([from_system or "—", to_system or "—", cell or "—"])
+            if to_system:
+                seen.add(to_system)
+
+    analyst = _role_answer(answers, "system-analyst").get("integrations")
+    if isinstance(analyst, list):
+        for item in analyst:
+            name = _cell_text(item)
+            if not name or name in seen:
+                continue
+            rows.append(["—", name, "—"])
+
+    if not rows:
+        return text
+
+    lines = ["## 5. Интеграции", "", "| Откуда | Куда | Контракт |", "|---|---|---|"]
+    lines.extend(f"| {origin} | {target} | {contract} |" for origin, target, contract in rows)
+    lines.append("")
+    pattern = re.compile(r"## 5\. Интеграции.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
+def _apply_components(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить раздел «9. Архитектура и процессы» из ответа Architect.
+
+    §9 — источник для C4 и DFD. Без него диаграммы не выводятся, а
+    `architect.components` не использовался вовсе (F052). Раздел собирается
+    из компонентов; процессы DFD — производная от интеграций (направление
+    `from → to`), узлы из имён. RTO/RPO остаются «не определено», пока
+    `architect.risk_controls` — объявленный долг (TRUST-0.3 закрывает §5 и §9).
+
+    Args:
+        text: Текст шаблона.
+        answer: Ответ Architect.
+
+    Returns:
+        Текст с заполненным разделом (или исходный, если компонентов нет).
+    """
+
+    components = answer.get("components")
+    if not isinstance(components, list) or not components:
+        return text
+
+    component_lines: list[str] = []
+    names: list[str] = []
+    responsibilities: dict[str, str] = {}
+    for entry in components:
+        if not isinstance(entry, Mapping):
+            continue
+        name = _cell_text(entry.get("name"))
+        if not name:
+            continue
+        responsibility = _cell_text(entry.get("responsibility"))
+        names.append(name)
+        responsibilities[name] = responsibility
+        constraints = entry.get("regional_constraints")
+        constraints_text = (
+            ", ".join(_cell_text(item) for item in constraints if _cell_text(item))
+            if isinstance(constraints, list)
+            else ""
+        )
+        line = f"- {name}" + (f" — {responsibility}" if responsibility else "")
+        if constraints_text:
+            line += f" (ограничения: {constraints_text})"
+        component_lines.append(line)
+
+    if not component_lines:
+        return text
+
+    process_lines: list[str] = []
+    integrations = answer.get("integrations")
+    if isinstance(integrations, list):
+        for entry in integrations:
+            if not isinstance(entry, Mapping):
+                continue
+            from_system = _cell_text(entry.get("from"))
+            to_system = _cell_text(entry.get("to"))
+            if not (from_system or to_system):
+                continue
+            contract = _cell_text(entry.get("contract"))
+            process_lines.append(
+                f"{len(process_lines) + 1}. {from_system or '—'} → {to_system or '—'}"
+                + (f": {contract}" if contract else "")
+            )
+    if not process_lines:
+        process_lines = [
+            f"{index}. {name}"
+            + (f" — {responsibilities[name]}" if responsibilities.get(name) else "")
+            for index, name in enumerate(names, 1)
+        ]
+
+    lines = [
+        "## 9. Архитектура и процессы",
+        "",
+        "**Слои / компоненты (C4):**",
+        "",
+        *component_lines,
+        "",
+        "**Процессы (DFD уровень 1):**",
+        "",
+        *process_lines,
+        "",
+        "**Хранилища (DFD / ER):**",
+        "",
+        "- не определено — допущение",
+        "",
+        "**Disaster Recovery (RTO / RPO):**",
+        "",
+        "| Компонент | RTO | RPO | Мера |",
+        "|---|---|---|---|",
+        "| не определено — допущение | — | — | — |",
+        "",
+    ]
+
+    pattern = re.compile(r"## 9\. Архитектура и процессы.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
 def _write_spec(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[str]:
     """Собрать спецификацию из ответов System Analyst и Architect.
 
@@ -813,6 +971,10 @@ def _apply_sections(
             text = _apply_adr(text, answer)
         elif recipe == "data_section":
             text = _apply_data_section(text, answer)
+        elif recipe == "integrations":
+            text = _apply_integrations(text, answers)
+        elif recipe == "components":
+            text = _apply_components(text, answer)
         elif recipe == "brief_question":
             text = _apply_brief_question(text, answer)
         elif recipe == "brief_goal":
