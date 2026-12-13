@@ -10,7 +10,7 @@
 | Скил | Kind | Гейт | Строк | Триггер | Проверка |
 |---|---|---|---:|---|---|
 | `analyze-data` | procedure | ba_gate | 36 | метрика, baseline, формула, provenance, median, percentile, CAGR, «+10%», расчёт по данным, пропуск «н/д». | `eval/cases/roles.jsonl` |
-| `collect-sources` | procedure | ba_gate | 25 | внешний источник, рынок, контур, тарифы, отрасль, цитата, «требует проверки», чего не хватает в брифе. | `eval/cases/roles.jsonl` |
+| `collect-sources` | procedure | ba_gate | 30 | внешний источник, рынок, контур, тарифы, отрасль, цитата, «требует проверки», чего не хватает в брифе. | `eval/cases/roles.jsonl` |
 | `mock-respondents` | procedure | ba_gate | 30 | персона, синтетика, модельный респондент, интервью нет, personas, JTBD, «ответ модели», гипотеза о пользователе. | `eval/cases/roles.jsonl` |
 
 ## System analysis
