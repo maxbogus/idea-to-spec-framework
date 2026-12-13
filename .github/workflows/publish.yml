@@ -38,7 +38,8 @@ jobs:
       # Проверка до загрузки: метаданные и состав архива. Ловит расхождение
       # версии с тегом раньше, чем оно станет релизом.
       - name: Check metadata and archives
-        run: uv run --no-project python - <<'PY'
+        run: |
+          uv run --no-project python - <<'PY'
           import glob, sys, tarfile, tomllib, zipfile
 
           version = tomllib.loads(open("pyproject.toml", "rb").read().decode())["project"]["version"]
