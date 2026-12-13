@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
@@ -1500,6 +1501,495 @@ def template_artifacts_left_unfilled(
     return problems
 
 
+# --- E2E-GATES-0.3: машинные пункты гейта --------------------------------
+#
+# 14 из 34 пунктов проверяет код, а не модель (`prompts/gate-checklists.yaml`,
+# `machine: true`). Правила не дублируют существующие `_check_*` (границы задачи
+# E2E-GATES-0.3): те же функции вызываются повторно и дают вердикт по id,
+# поэтому проверка остаётся одна. Вердикты вычисляются всегда; в проблемы
+# `check_run` они попадают только если прогон заявляет вердикт гейта (раздел
+# «Гейты» в `validation-report.md`) — иначе прогон без гейта краснел бы за
+# пробел, который ловит сам гейт. Слияние вердиктов в чек-лист — задача 0.5.
+
+#: Машинные пункты гейта (источник — `prompts/gate-checklists.yaml`).
+MACHINE_ITEMS: tuple[str, ...] = (
+    "BA-04",
+    "BA-09",
+    "SA-02",
+    "SA-06",
+    "SA-07",
+    "SA-09",
+    "SA-10",
+    "SP-02",
+    "SP-03",
+    "SP-04",
+    "SP-05",
+    "SP-06",
+    "SP-08",
+    "SP-09",
+)
+#: Машинные пункты, для которых `na` — легальный вердикт (условные по входу).
+MACHINE_NA_ALLOWED: frozenset[str] = frozenset({"SA-07", "SP-08"})
+#: Статусы машинного пункта.
+MACHINE_PASS = "pass"
+MACHINE_FAIL = "fail"
+MACHINE_NA = "na"
+
+#: Ячейки-заглушки шаблонов: заполненными не считаются.
+_PLACEHOLDER_CELLS: frozenset[str] = frozenset(
+    {
+        "low/med/high",
+        "low/medium/high",
+        "low/med",
+        "med/high",
+        "низкий/средний/высокий",
+        "...",
+        "…",
+        "tbd",
+        "todo",
+        "заполнить",
+    }
+)
+#: Явная запись «открытых вопросов нет» закрывает BA-09 без строк таблицы.
+_NO_QUESTIONS_RE: re.Pattern[str] = re.compile(
+    r"(открытых\s+вопросов\s+нет|нет\s+открытых\s+вопросов|вопросов\s+нет)", re.I
+)
+#: Следы субагентов в validation-report.md: отдельных файлов не бывает.
+_FACT_CHECK_RE: re.Pattern[str] = re.compile(
+    r"(fact[\s-]?check|факт[\s-]?чек|^##\s+Находки)", re.I | re.M
+)
+#: След requirements-critic в validation-report.md.
+_CRITIC_RE: re.Pattern[str] = re.compile(r"(requirements[\s-]?critic|критик)", re.I)
+#: Маркеры threat model / STRIDE для требования с высоким риском.
+_THREAT_RE: re.Pattern[str] = re.compile(
+    r"("
+    r"STRIDE|spoofing|tampering|repudiation|information\s+disclosure|"
+    r"denial\s+of\s+service|elevation\s+of\s+privilege|"
+    r"модель\s+угроз|threat\s+model|угроз"
+    r")",
+    re.I,
+)
+#: Заголовки колонки, которая действительно требует BDD (Given/When/Then).
+#: Легаси-колонка «Критерий приёмки» без `(BDD)` содержит только id `AC-*`.
+_BDD_STRICT_HEADERS: frozenset[str] = frozenset(
+    {"критерийприёмки(bdd)", "acceptancecriteria(bdd)"}
+)
+#: Явная запись «противоречий не найдено» закрывает SP-06 без содержательной строки.
+_NO_CONTRADICTION_RE: re.Pattern[str] = re.compile(
+    r"(противоречи\w*\s+не\s+найден\w*|расхождени\w*\s+не\s+(найден|обнаружен)\w*|"
+    r"нет\s+противоречий)",
+    re.I,
+)
+
+
+def _capture(fn: Callable[..., None], *args: object) -> list[str]:
+    """Вызвать проверку `_check_*` и вернуть её проблемы отдельным списком.
+
+    Args:
+        fn: Функция проверки, у которой `problems` — последний позиционный
+            аргумент.
+        *args: Аргументы до `problems`.
+
+    Returns:
+        Список проблем, порождённых проверкой (общий список не затрагивается).
+    """
+    problems: list[str] = []
+    fn(*args, problems)
+    return problems
+
+
+def _is_separator_row(cells: list[str]) -> bool:
+    """Строка-разделитель markdown-таблицы (`|---|:--:|`).
+
+    Args:
+        cells: Ячейки строки.
+
+    Returns:
+        True, если все непустые ячейки состоят только из `-`, `:` и пробелов.
+    """
+    non_empty = [cell for cell in cells if cell]
+    if not non_empty:
+        return False
+    return all(set(cell) <= set("-: ") for cell in non_empty)
+
+
+def _is_placeholder(cell: str) -> bool:
+    """Ячейка пуста или содержит заглушку шаблона.
+
+    Args:
+        cell: Ячейка таблицы.
+
+    Returns:
+        True, если значение пустое или совпадает с заглушкой (`low/med/high`, `...`).
+    """
+    value = cell.strip().strip("`").strip()
+    if _is_empty(value):
+        return True
+    return value.lower() in _PLACEHOLDER_CELLS
+
+
+def _content_rows(text: str) -> list[list[str]]:
+    """Строки данных markdown-таблиц без шапки и разделителей.
+
+    Args:
+        text: Текст артефакта.
+
+    Returns:
+        Список строк данных.
+    """
+    rows = _rows(text)
+    content: list[list[str]] = []
+    for index, cells in enumerate(rows):
+        if not cells or _is_separator_row(cells):
+            continue
+        nxt = rows[index + 1] if index + 1 < len(rows) else None
+        if nxt is not None and _is_separator_row(nxt):
+            continue  # это шапка: за ней сразу идёт разделитель
+        content.append(cells)
+    return content
+
+
+def _has_data(text: str, min_cells: int = 1) -> bool:
+    """Есть ли в таблицах содержательная строка данных.
+
+    Args:
+        text: Текст артефакта.
+        min_cells: Сколько содержательных ячеек нужно в строке.
+
+    Returns:
+        True, если найдена хотя бы одна строка с нужным числом значений.
+    """
+    for cells in _content_rows(text):
+        strong = [cell for cell in cells if not _is_placeholder(cell)]
+        if len(strong) >= min_cells:
+            return True
+    return False
+
+
+def _filled_id_rows(text: str, id_re: re.Pattern[str]) -> int:
+    """Число строк с id и хотя бы одной содержательной (не-id) ячейкой.
+
+    Шаблонная строка (`| R-1 | | low/med/high | ... |`) заполненной не считается.
+
+    Args:
+        text: Текст артефакта.
+        id_re: Регулярка id в первой колонке.
+
+    Returns:
+        Число заполненных строк.
+    """
+    count = 0
+    for cells in _content_rows(text):
+        if not cells or id_re.match(cells[0]) is None:
+            continue
+        if any(not _is_placeholder(cell) for cell in cells[1:]):
+            count += 1
+    return count
+
+
+def _named_section(text: str, title: str) -> str:
+    """Извлечь markdown-раздел `## <title>`.
+
+    Args:
+        text: Текст документа.
+        title: Заголовок раздела без `##`.
+
+    Returns:
+        Содержимое раздела или пустая строка, если раздела нет.
+    """
+    pattern = re.compile(rf"(?ms)^##\s+{re.escape(title)}[^\n]*$(.*?)(?=^##\s|\Z)")
+    match = pattern.search(text)
+    return match.group(1) if match else ""
+
+
+def _high_risk_frs(run_dir: Path) -> list[str]:
+    """Требования `FR-*` с риском `high` (колонка «Риск» functional-requirements.md).
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Идентификаторы требований с высоким риском.
+    """
+    rows = _rows(_read(run_dir / "functional-requirements.md"))
+    header = _find_header(rows)
+    if header is None:
+        return []
+    risk_at = _column_index(header, _RISK_HEADERS)
+    if risk_at is None:
+        return []
+    high: list[str] = []
+    for cells in rows:
+        if not cells or cells is header:
+            continue
+        if re.match(r"FR-\d+", cells[0]) is None:
+            continue
+        risk = cells[risk_at].strip().lower() if risk_at < len(cells) else ""
+        if risk == "high":
+            high.append(cells[0])
+    return high
+
+
+def _has_threat_model(run_dir: Path) -> bool:
+    """Есть ли в spec.md модель угроз (STRIDE или её маркеры).
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        True, если threat model найден.
+    """
+    return bool(_THREAT_RE.search(_read(run_dir / "spec.md")))
+
+
+def _verdict(problems: list[str]) -> tuple[str, str]:
+    """Свести список проблем проверки к вердикту `pass`/`fail`.
+
+    Args:
+        problems: Проблемы, порождённые правилом.
+
+    Returns:
+        Пару (status, reason).
+    """
+    if problems:
+        return MACHINE_FAIL, "; ".join(problems[:3])
+    return MACHINE_PASS, ""
+
+
+def _machine_ba04(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """BA-04: JTBD сформулированы и связаны с персонами (J→P).
+
+    «Сформулированы» — jtbd.md не пуст; «связаны» — проверка J→P
+    (`_check_j_persons`). Формат без `J-*` (напр. `JTBD-*`) машина не разбирает:
+    проверка J→P становится no-op, как и у одноимённой существующей проверки.
+    """
+    jtbd_text = _read(run_dir / "jtbd.md")
+    if not jtbd_text.strip():
+        return MACHINE_FAIL, "jtbd.md: файл пуст — JTBD не сформулированы"
+    return _verdict(_capture(_check_j_persons, jtbd_text, defined["P"]))
+
+
+def _machine_ba09(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """BA-09: открытые вопросы выписаны (open-questions.md)."""
+    del defined
+    text = _read(run_dir / "open-questions.md")
+    if _filled_id_rows(text, QUESTION_ID_RE) >= 1 or _NO_QUESTIONS_RE.search(text):
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "open-questions.md: открытые вопросы не выписаны"
+
+
+def _machine_sa02(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SA-02: функциональные требования перечислены (есть FR-*)."""
+    del run_dir
+    if defined["FR"]:
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "functional-requirements.md: нет ни одного FR-*"
+
+
+def _machine_sa06(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SA-06: у каждого FR критерий приёмки в формате BDD (условно по колонке)."""
+    del defined
+    rows = _rows(_read(run_dir / "functional-requirements.md"))
+    header = _find_header(rows)
+    if header is None:
+        return MACHINE_PASS, ""  # таблицы FR нет — проверка условна
+    bdd_at = _column_index(header, _BDD_STRICT_HEADERS)
+    if bdd_at is None:
+        return MACHINE_PASS, ""  # нет BDD-колонки — легаси-формат принимается
+    bad: list[str] = []
+    for cells in rows:
+        if not cells or cells is header:
+            continue
+        if re.match(r"FR-\d+", cells[0]) is None:
+            continue
+        cell = cells[bdd_at] if bdd_at < len(cells) else ""
+        missing = [marker for marker in BDD_MARKERS if marker not in cell]
+        if AC_RE.search(cell) is None or missing:
+            bad.append(cells[0])
+    if bad:
+        return MACHINE_FAIL, "не BDD-критерий у " + ", ".join(bad[:5])
+    return MACHINE_PASS, ""
+
+
+def _machine_threat(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SA-07/SP-08: требование с риском high имеет threat model (иначе na)."""
+    del defined
+    high = _high_risk_frs(run_dir)
+    if not high:
+        return MACHINE_NA, ""
+    if _has_threat_model(run_dir):
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, (
+        "высокий риск у " + ", ".join(high[:5]) + ", но в spec.md нет threat model (STRIDE)"
+    )
+
+
+def _machine_sa09(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SA-09: у каждого NFR есть мера/порог и метод проверки (условно)."""
+    del defined
+    problems: list[str] = []
+    applied = _check_nfr_measurability(
+        _read(run_dir / "nonfunctional-requirements.md"), problems
+    )
+    if not applied:
+        spec_nfr = _section(_read(run_dir / "spec.md"), "4")
+        if spec_nfr is not None:
+            _check_nfr_measurability(spec_nfr, problems)
+    return _verdict(problems)
+
+
+def _machine_sa10(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SA-10: у каждого FR есть негативный критерий приёмки (условно)."""
+    del defined
+    return _verdict(
+        _capture(_check_negative_acceptance, _read(run_dir / "functional-requirements.md"))
+    )
+
+
+def _machine_sp02(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SP-02: связь BR→FR намечена в traceability-matrix.md."""
+    problems = _capture(
+        _check_br_coverage,
+        _read(run_dir / "functional-requirements.md"),
+        _read(run_dir / "business-requirements.md"),
+        _read(run_dir / "traceability-matrix.md"),
+    )
+    problems += _capture(
+        _check_traceability, _read(run_dir / "traceability-matrix.md"), defined
+    )
+    return _verdict(problems)
+
+
+def _machine_sp03(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SP-03: risk register заполнен (есть содержательные строки R-*)."""
+    del defined
+    text = _read(run_dir / "risk-register.md")
+    if _filled_id_rows(text, ID_PATTERNS["R"]) >= 1:
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "risk-register.md: реестр рисков не заполнен"
+
+
+def _machine_sp04(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SP-04: human oversight plan намечен (есть строки с этапами и ролями)."""
+    del defined
+    text = _read(run_dir / "human-oversight-plan.md")
+    if _has_data(text, min_cells=2):
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "human-oversight-plan.md: план надзора не намечен"
+
+
+def _machine_sp05(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SP-05: fact-check прогнан, hallucination-log.md заполнен."""
+    del defined
+    report = _read(run_dir / "validation-report.md")
+    log = _read(run_dir / "hallucination-log.md")
+    missing: list[str] = []
+    if not _FACT_CHECK_RE.search(report):
+        missing.append("в отчёте валидации нет следа fact-check")
+    if not _has_data(log, min_cells=2):
+        missing.append("hallucination-log.md не заполнен")
+    if missing:
+        return MACHINE_FAIL, "; ".join(missing)
+    return MACHINE_PASS, ""
+
+
+def _machine_sp06(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SP-06: requirements-critic прогнан, расхождения зафиксированы."""
+    del defined
+    report = _read(run_dir / "validation-report.md")
+    contradictions = _named_section(report, "Противоречия")
+    if (
+        _has_data(contradictions, min_cells=2)
+        or _NO_CONTRADICTION_RE.search(contradictions)
+        or _CRITIC_RE.search(report)
+    ):
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "расхождения критика не зафиксированы в отчёте валидации"
+
+
+def _machine_sp09(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SP-09: ADR имеют статус, две альтернативы и последствия (условно)."""
+    del defined
+    return _verdict(_capture(_check_adr, _read(run_dir / "spec.md")))
+
+
+#: Правило на каждый машинный пункт: id → функция (run_dir, defined) → вердикт.
+MACHINE_RULES: dict[str, Callable[[Path, dict[str, set[str]]], tuple[str, str]]] = {
+    "BA-04": _machine_ba04,
+    "BA-09": _machine_ba09,
+    "SA-02": _machine_sa02,
+    "SA-06": _machine_sa06,
+    "SA-07": _machine_threat,
+    "SA-09": _machine_sa09,
+    "SA-10": _machine_sa10,
+    "SP-02": _machine_sp02,
+    "SP-03": _machine_sp03,
+    "SP-04": _machine_sp04,
+    "SP-05": _machine_sp05,
+    "SP-06": _machine_sp06,
+    "SP-08": _machine_threat,
+    "SP-09": _machine_sp09,
+}
+
+
+def machine_gate_verdicts(
+    run_dir: Path,
+    defined: dict[str, set[str]] | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Вычислить вердикты по 14 машинным пунктам гейта.
+
+    Args:
+        run_dir: Каталог прогона.
+        defined: Определения ID по семействам; если не передано — собираются
+            из артефактов прогона.
+
+    Returns:
+        Отображение «id пункта → (status, reason)». `status` — `pass`, `fail`
+        или `na` (только для `na_allowed` пунктов; иначе `na` превращается в
+        `fail` — нарушение контракта).
+    """
+    if defined is None:
+        defined = {
+            family: _defined(_read(run_dir / filename), family)
+            for family, filename in ARTIFACT_FILES.items()
+        }
+    verdicts: dict[str, tuple[str, str]] = {}
+    for item_id in MACHINE_ITEMS:
+        status, reason = MACHINE_RULES[item_id](run_dir, defined)
+        if status == MACHINE_NA and item_id not in MACHINE_NA_ALLOWED:
+            status, reason = MACHINE_FAIL, "вердикт na недопустим для этого пункта"
+        verdicts[item_id] = (status, reason)
+    return verdicts
+
+
+def _machine_gate_problems(run_dir: Path, defined: dict[str, set[str]]) -> list[str]:
+    """Проблемы по машинным пунктам — только если прогон заявляет вердикт гейта.
+
+    Раздел «Гейты» в `validation-report.md` означает, что гейты оценивались.
+    Тогда машинный провал — дефект заявленного вердикта, и его надо назвать по
+    id. Без раздела прогон не претендует на гейт: машинные вердикты (0.3)
+    остаются доступны `machine_gate_verdicts`, а слияние делает задача 0.5.
+
+    Args:
+        run_dir: Каталог прогона.
+        defined: Определения ID по семействам.
+
+    Returns:
+        Список проблем с id машинного пункта.
+    """
+    payloads, _parse_problems = extract_gate_payloads(
+        _read(run_dir / "validation-report.md")
+    )
+    if not payloads:
+        return []
+    problems: list[str] = []
+    for item_id, (status, reason) in machine_gate_verdicts(run_dir, defined).items():
+        if status == MACHINE_FAIL:
+            detail = f" — {reason}" if reason else ""
+            problems.append(f"{item_id}: машинный пункт гейта провален{detail}")
+    return problems
+
+
 def check_run(run_dir: Path) -> list[str]:
     """Проверить согласованность прогона.
 
@@ -1551,6 +2041,7 @@ def check_run(run_dir: Path) -> list[str]:
     _check_kanban(run_dir, problems)
     _check_open_questions(_read(run_dir / "open-questions.md"), problems, run_dir)
     _check_gate_reports(_read(run_dir / "validation-report.md"), problems)
+    problems.extend(_machine_gate_problems(run_dir, defined))
     problems.extend(
         template_artifacts_left_unfilled(run_dir, _REPO_ROOT_PATH / TEMPLATES_DIR)
     )
