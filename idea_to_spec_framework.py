@@ -32,7 +32,7 @@ from pathlib import Path
 import itsf_taskhub
 
 #: Запасная версия: нужна только при запуске из дерева без установки пакета.
-_FALLBACK_VERSION = "0.4.0"
+_FALLBACK_VERSION = "0.4.1"
 
 
 def _read_version() -> str:
