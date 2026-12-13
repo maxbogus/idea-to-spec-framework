@@ -1,32 +1,16 @@
-# Domain Map (sdd-001)
+%% Domain Map (sdd-001)
+%% Bounded contexts и связи между доменами (структура через QC-режимы, а не единый монолит)
 
-> Bounded contexts и связи между доменами (BR-диagrams removal — структура через QC-режимы, а не единый монолит)
+flowchart LR
+    DomainSkills["Skills Domain<br/>(Skill Taxonomy, Tag categories)"]
+    DomainPrompt["Prompt Domain<br/>(Tone-of-Voice, BR-2)"]
+    DomainUX["UX Domain<br/>(Trust markers, BR-4)"]
+    DomainData["Data Domain<br/>(PII, Privacy, G-4 Q-1..Q-4)"]
 
-```mermaid
-tdigraph {
-    rankdir=LR;
-    node [shape=box, style=filled, color="#e3f2fd"];
+    DomainSkills -->|tones under skills| DomainPrompt
+    DomainPrompt -->|trust markers by persona| DomainUX
+    DomainUX -->|PII handling in UX| DomainData
+    DomainData -->|privacy in taxonomy| DomainSkills
 
-    %% Domains
-    DomainSkills [label="Skills Domain
-    (Skill Taxonomy, Tag categories)"];
-    DomainPrompt [label="Prompt Domain
-    (Tone-of-Voice, BR-2)"];
-    DomainUX [label="UX Domain
-    (Trust markers, BR-4)"];
-    DomainData [label="Data Domain
-    (PII, Privacy, G-4 Q-1..Q-4)"];
-
-    %% Connections
-    DomainSkills -> DomainPrompt [label="tones under skills"];
-    DomainPrompt -> DomainUX [label="trust markers by persona"];
-    DomainUX -> DomainData [label="PII handling in UX"];
-    DomainData -> DomainSkills [label="privacy in taxonomy"];
-
-    %% Styling
-    DomainSkills -> DomainPrompt;
-    DomainPrompt -> DomainUX;
-    DomainUX -> DomainData;
-    DomainData -> DomainSkills;
-}
-```
+    classDef domain fill:#e3f2fd,stroke:#1565c0
+    class DomainSkills,DomainPrompt,DomainUX,DomainData domain

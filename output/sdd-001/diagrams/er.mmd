@@ -1,39 +1,33 @@
-# Entity-Relationship Diagram (sdd-001)
+%% Entity-Relationship Diagram (sdd-001)
+%% ER-diagram: сущности онтологии и связи (spec.md §6, AC-1)
 
-> ER-diagram: сущности онтологии и связи (spec.md §6, AC-1)
-
-```mermaid
-er diagram {
-    entity Skill {
-        id <<pk>>
-        name
-        category
-        hierarchy_level
+erDiagram
+    Skill {
+        string id PK
+        string name
+        string category
+        int hierarchy_level
     }
-    entity Tag {
-        id <<pk>>
-        name
-        category
-        is_abstract
+    Tag {
+        string id PK
+        string name
+        string category
+        bool is_abstract
     }
-    entity Specialist {
-        id <<pk>>
-        name
-        skills
-        trust_markers
-        relevance_score
+    Specialist {
+        string id PK
+        string name
+        string skills
+        string trust_markers
+        float relevance_score
     }
-    entity Profile {
-        id <<pk>>
-        specialist_id
-        trust_markers
-        voice_formatting
-        relevance_score
+    Profile {
+        string id PK
+        string specialist_id
+        string trust_markers
+        string voice_formatting
+        float relevance_score
     }
-
-    %% Relationships
-    Specialist ||--|{ Skill : possesses
-    Specialist ||--|{ Profile : has-profile
-    Tag ||--|{ Skill : categorized-under
-}
-```
+    Specialist ||--o{ Skill : possesses
+    Specialist ||--o{ Profile : has_profile
+    Tag ||--o{ Skill : categorized_under

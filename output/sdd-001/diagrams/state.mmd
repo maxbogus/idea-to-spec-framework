@@ -1,8 +1,6 @@
-# State Machine (sdd-001)
+%% State Machine (sdd-001)
+%% State transitions для pipeline: scan→classify→cluster→templates→draft→validation→Spec-gate
 
-> State transitions для pipeline: scan→classify→cluster→templates→draft→validation→Spec-gate
-
-```mermaid
 stateDiagram-v2
     [*] --> Scan
     Scan --> Classify
@@ -13,7 +11,6 @@ stateDiagram-v2
     Validation --> SpecGate
     SpecGate --> [*]
 
-    %% States with entries/exits
     state Scan {
         [*] --> scan_start
         scan_start --> scan_complete: онтология просканирована
@@ -43,17 +40,11 @@ stateDiagram-v2
         spec_start --> spec_complete: Spec-gate пройден
     }
 
-    %% Result notes
-    note right of SpecGate: artifacts written +
-    diagrams/ + validation-report.md
+    note right of SpecGate: artifacts written + diagrams/ + validation-report.md
 
-    %% Style
-    state * fill:#e8f5e9,stroke:#2e7d32
-    Scan fill:#e3f2fd
-    Classify fill:#e3f2fd
-    Cluster fill:#e3f2fd
-    Templates fill:#e3f2fd
-    Draft fill:#fff3e0
-    Validation fill:#fff3e0
-    SpecGate fill:#c8e6c9
-```
+    classDef scan fill:#e3f2fd,stroke:#2e7d32
+    classDef val fill:#fff3e0,stroke:#2e7d32
+    classDef gate fill:#c8e6c9,stroke:#2e7d32
+    class Scan,Classify,Cluster,Templates scan
+    class Draft,Validation val
+    class SpecGate gate
