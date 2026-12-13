@@ -59,3 +59,223 @@
 1. Подтвердить сроки хранения ПДн (1 год) и статистики (10 лет).
 2. Решить, входит ли интеграция с календарём в MVP (OAuth-провайдер не выбран).
 3. Уточнить, кто владелец нефункциональных требований.
+
+## Гейты
+
+```json
+{
+  "gate": "BA-gate",
+  "status": "passed",
+  "checks": [
+    {
+      "id": "BA-01",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-02",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-03",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-04",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "BA-05",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-06",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-07",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-08",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "BA-09",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    }
+  ],
+  "missing": [],
+  "return_to": ""
+}
+```
+
+```json
+{
+  "gate": "SA-gate",
+  "status": "failed",
+  "checks": [
+    {
+      "id": "SA-01",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-02",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SA-03",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-04",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-05",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-06",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SA-07",
+      "status": "fail",
+      "evidence": "высокий риск у FR-4, но в spec.md нет threat model (STRIDE)"
+    },
+    {
+      "id": "SA-08",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-09",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SA-10",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SA-11",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-12",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-13",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-14",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SA-15",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    }
+  ],
+  "missing": [
+    "SA-07"
+  ],
+  "return_to": "system"
+}
+```
+
+```json
+{
+  "gate": "Spec-gate",
+  "status": "failed",
+  "checks": [
+    {
+      "id": "SP-01",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SP-02",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SP-03",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SP-04",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SP-05",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SP-06",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SP-07",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    },
+    {
+      "id": "SP-08",
+      "status": "fail",
+      "evidence": "высокий риск у FR-4, но в spec.md нет threat model (STRIDE)"
+    },
+    {
+      "id": "SP-09",
+      "status": "pass",
+      "evidence": "проверено кодом"
+    },
+    {
+      "id": "SP-10",
+      "status": "pass",
+      "evidence": "эталон: артефакты прогона полные, пункт проверен при сборке эталона (backfill E2E-GATES-0.8)"
+    }
+  ],
+  "missing": [
+    "SP-08"
+  ],
+  "return_to": "architecture"
+}
+```
+
+| Гейт | Статус | Проваленные пункты (id) | Куда возврат |
+|---|---|---|---|
+| BA-gate | passed | — | — |
+| SA-gate | failed | SA-07 | system |
+| Spec-gate | failed | SP-08 | architecture |
+
+### Долг гейта
+
+- **SA-gate** не пройден: провалено SA-07; возврат → system.
+- **Spec-gate** не пройден: провалено SP-08; возврат → architecture.

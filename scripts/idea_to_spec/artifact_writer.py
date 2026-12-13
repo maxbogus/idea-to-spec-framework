@@ -1595,6 +1595,43 @@ def _write_gate_section(
     return [file_name]
 
 
+def write_gate_sections(
+    run_dir: Path,
+    gate_verdicts: Sequence[Mapping[str, Any]],
+    root: Path = REPO_ROOT,
+) -> list[str]:
+    """Записать только §«Гейты» в артефакты сборщика (не трогая прочие).
+
+    Для бэкфилла эталонов: `write_run` с пустыми ответами мог бы заполнить
+    оставшиеся шаблонные артефакты, а бэкфилл должен менять ровно раздел
+    «Гейты». Обрабатываются только артефакты с `recipe: gates`/`gates_table`.
+
+    Args:
+        run_dir: Каталог прогона.
+        gate_verdicts: Вердикты гейтов в порядке вызовов.
+        root: Корень репозитория (шаблоны и контракт).
+
+    Returns:
+        Список записанных файлов.
+    """
+    if not gate_verdicts:
+        return []
+    contract = load_contract(root)
+    written: list[str] = []
+    for artifact in contract.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        recipe = str(artifact.get("recipe") or "")
+        if recipe not in {"gates", "gates_table"}:
+            continue
+        written.extend(
+            _write_gate_section(
+                run_dir, gate_verdicts, root, artifact, with_json=(recipe == "gates")
+            )
+        )
+    return written
+
+
 def write_run(
     run_dir: Path,
     answers: Mapping[str, Any],
@@ -1652,18 +1689,6 @@ def write_run(
                 written.extend(_write_questions(run_dir, answers, root))
             elif recipe == "kanban":
                 written.extend(_write_kanban(run_dir, answers, root))
-            elif recipe == "gates":
-                written.extend(
-                    _write_gate_section(
-                        run_dir, gate_verdicts or [], root, artifact, with_json=True
-                    )
-                )
-            elif recipe == "gates_table":
-                written.extend(
-                    _write_gate_section(
-                        run_dir, gate_verdicts or [], root, artifact, with_json=False
-                    )
-                )
             continue
 
         role = str(artifact.get("role") or "")
@@ -1700,4 +1725,6 @@ def write_run(
         text = _apply_sections(text, artifact, answers)
         if _write_artifact(target, text, template_text):
             written.append(file_name)
+    if gate_verdicts:
+        written.extend(write_gate_sections(run_dir, gate_verdicts, root))
     return written

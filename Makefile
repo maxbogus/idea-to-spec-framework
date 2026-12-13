@@ -45,7 +45,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -168,6 +168,9 @@ check-eval-report: ## Проверить, что отчёт прогона со�
 
 check-run: ## Проверить согласованность прогона: make check-run RUN=auto-002
 	@$(PYTHON) $(SCRIPTS)/check_run.py "$(OUT_ROOT)/$(RUN)"
+
+backfill-gates: ## Бэкфилл §«Гейты» в прогоны OUT_ROOT (E2E-GATES-0.8)
+	@$(PYTHON) $(SCRIPTS)/backfill_gates.py "$(OUT_ROOT)"
 
 check-policy: ## Проверить артефакты на PII/секреты (human-review, не fail)
 	@$(PYTHON) $(SCRIPTS)/check_artifact_policy.py "$(OUT_ROOT)/$(RUN)"

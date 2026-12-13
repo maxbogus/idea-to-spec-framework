@@ -54,3 +54,15 @@
 2. Запустить k6 load-test для NFR-1 и обновить validation-report.md стр. 14
 3. Решить про Tag ontology assumption (стр. 13 validation-report) — либо formalize, либо known-assumption
 4. Проверить R-5 в risk-register.md — утверждение про переход auto→hybrid по PII-risk
+
+## Гейты
+
+| Гейт | Статус | Проваленные пункты (id) | Куда возврат |
+|---|---|---|---|
+| BA-gate | passed | — | — |
+| SA-gate | passed | — | — |
+| Spec-gate | failed | SP-06 | architecture |
+
+### Долг гейта
+
+- **Spec-gate** не пройден: провалено SP-06; возврат → architecture.

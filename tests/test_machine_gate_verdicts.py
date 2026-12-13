@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,7 @@ from check_run import (
     check_run,
     machine_gate_verdicts,
 )
-from idea_to_spec.gate_checklists import load_gates
+from idea_to_spec.gate_checklists import gate_spec, load_gates
 from idea_to_spec.paths import REPO_ROOT
 
 
@@ -406,16 +407,25 @@ def test_sp09_pass_and_fail(tmp_path: Path) -> None:
     assert _status(two, "SP-09") == "pass"
 
 
-def test_check_run_reports_machine_item_when_gate_asserted(tmp_path: Path) -> None:
-    """Прогон заявляет вердикт гейта — машинный провал назван по id."""
-    report = (
-        "# Validation\n\n## Гейты\n\n```json\n"
-        '{"gate": "Spec-gate", "status": "passed"}\n'
-        "```\n"
-    )
+def test_check_run_reports_machine_discrepancy(tmp_path: Path) -> None:
+    """Записан pass, а код говорит fail — расхождение названо по id."""
+    spec = gate_spec("Spec-gate", REPO_ROOT)
+    checks = [
+        {"id": item.id, "status": "pass", "evidence": "подтверждено"} for item in spec.items
+    ]
+    payload = {
+        "gate": "Spec-gate",
+        "status": "passed",
+        "checks": checks,
+        "missing": [],
+        "return_to": "",
+    }
+    report = "# Validation\n\n## Гейты\n\n```json\n" + json.dumps(payload) + "\n```\n"
     run = _run(tmp_path, {"validation-report.md": report})
     problems = check_run(run)
-    assert any(problem.startswith("SP-03:") for problem in problems), problems
+    assert any(
+        problem.startswith("SP-03:") and "расхождение" in problem for problem in problems
+    ), problems
 
 
 def test_check_run_skips_machine_items_without_gate_section(tmp_path: Path) -> None:

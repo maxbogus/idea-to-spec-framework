@@ -1558,8 +1558,6 @@ _NO_QUESTIONS_RE: re.Pattern[str] = re.compile(
 _FACT_CHECK_RE: re.Pattern[str] = re.compile(
     r"(fact[\s-]?check|факт[\s-]?чек|^##\s+Находки)", re.I | re.M
 )
-#: След requirements-critic в validation-report.md.
-_CRITIC_RE: re.Pattern[str] = re.compile(r"(requirements[\s-]?critic|критик)", re.I)
 #: Маркеры threat model / STRIDE для требования с высоким риском.
 _THREAT_RE: re.Pattern[str] = re.compile(
     r"("
@@ -1898,11 +1896,11 @@ def _machine_sp06(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str
     del defined
     report = _read(run_dir / "validation-report.md")
     contradictions = _named_section(report, "Противоречия")
-    if (
-        _has_data(contradictions, min_cells=2)
-        or _NO_CONTRADICTION_RE.search(contradictions)
-        or _CRITIC_RE.search(report)
-    ):
+    # Только раздел «Противоречия» (данные или явное «не найдено»). Раньше
+    # здесь был ещё поиск слова «критик» по всему отчёту — он ловил сам себя:
+    # записанный вердикт гейта содержит «расхождения критика…», и после
+    # бэкфилла SP-06 «становился» пройденным (E2E-GATES-0.8).
+    if _has_data(contradictions, min_cells=2) or _NO_CONTRADICTION_RE.search(contradictions):
         return MACHINE_PASS, ""
     return MACHINE_FAIL, "расхождения критика не зафиксированы в отчёте валидации"
 
@@ -1963,30 +1961,46 @@ def machine_gate_verdicts(
 
 
 def _machine_gate_problems(run_dir: Path, defined: dict[str, set[str]]) -> list[str]:
-    """Проблемы по машинным пунктам — только если прогон заявляет вердикт гейта.
+    """Расхождения записанного вердикта с кодом по машинным пунктам.
 
-    Раздел «Гейты» в `validation-report.md` означает, что гейты оценивались.
-    Тогда машинный провал — дефект заявленного вердикта, и его надо назвать по
-    id. Без раздела прогон не претендует на гейт: машинные вердикты (0.3)
-    остаются доступны `machine_gate_verdicts`, а слияние делает задача 0.5.
+    Легитимный машинный провал — не проблема прогона: он записан в вердикте и
+    отправляет на возврат. Проблема — расхождение: записано `pass`, а код говорит
+    `fail` (гейт-печать/ложное прохождение) или записано `fail`, а код — `pass`
+    (ложный провал). Гейт считается произведённым, если прогон заявляет вердикт
+    (раздел «Гейты»); без раздела проверка не применяется. Слияние вердиктов —
+    задача 0.5, здесь — сверка записанного с кодом.
 
     Args:
         run_dir: Каталог прогона.
         defined: Определения ID по семействам.
 
     Returns:
-        Список проблем с id машинного пункта.
+        Список расхождений по id машинного пункта.
     """
     payloads, _parse_problems = extract_gate_payloads(
         _read(run_dir / "validation-report.md")
     )
     if not payloads:
         return []
+    machine = machine_gate_verdicts(run_dir, defined)
     problems: list[str] = []
-    for item_id, (status, reason) in machine_gate_verdicts(run_dir, defined).items():
-        if status == MACHINE_FAIL:
-            detail = f" — {reason}" if reason else ""
-            problems.append(f"{item_id}: машинный пункт гейта провален{detail}")
+    for payload in payloads:
+        checks = payload.get("checks")
+        if not isinstance(checks, list):
+            continue
+        for raw_check in checks:
+            if not isinstance(raw_check, dict):
+                continue
+            item_id = str(raw_check.get("id") or "")
+            if item_id not in machine:
+                continue  # не машинный пункт — решает модель
+            code_status, reason = machine[item_id]
+            recorded = str(raw_check.get("status") or "")
+            if recorded and recorded != code_status:
+                detail = f" — {reason}" if reason else ""
+                problems.append(
+                    f"{item_id}: записано {recorded}, код {code_status}{detail} — расхождение"
+                )
     return problems
 
 

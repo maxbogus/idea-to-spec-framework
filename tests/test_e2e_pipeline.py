@@ -160,15 +160,23 @@ def test_scaffold_does_not_overwrite_written_artifacts(pipeline_run: Path) -> No
 
 
 def _gate_verdicts() -> list[dict[str, Any]]:
-    """Вердикты по всем трём гейтам (все 34 пункта) из мок-провайдера."""
+    """Вердикты по всем трём гейтам (все 34 пункта) из мок-провайдера.
+
+    `na` для SA-07/SP-08 согласован с кодом: в мок-прогоне нет требования с
+    высоким риском, поэтому машинная проверка даёт `na` — вердикт не должен
+    записывать там `pass` (иначе check_run увидит расхождение, E2E-GATES-0.8).
+    """
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     from mock_provider import _gate_answer
 
+    na_by_gate = {"BA-gate": [], "SA-gate": ["SA-07"], "Spec-gate": ["SP-08"]}
     verdicts: list[dict[str, Any]] = []
     for gate in ("BA-gate", "SA-gate", "Spec-gate"):
         verdicts.append(
             json.loads(
-                _gate_answer({"gate": gate, "expected_fail_ids": [], "expected_na_ids": []})
+                _gate_answer(
+                    {"gate": gate, "expected_fail_ids": [], "expected_na_ids": na_by_gate[gate]}
+                )
             )
         )
     return verdicts

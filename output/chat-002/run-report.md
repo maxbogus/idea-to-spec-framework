@@ -55,11 +55,16 @@ Ollama, `temperature 0`, `top_p 1`, `num_predict 3500`, `think false`,
 
 ## Гейты
 
-| Гейт | Решение модели | Что по факту |
-|---|---|---|
-| BA-gate | passed | задан вопрос про функции мастеров; вопрос «какие метрики» остался в open_questions после ответа PM |
-| SA-gate | passed | задан вопрос про метрики, которые PM уже задал; ответ заказчика на него не изменил требования |
-| Spec-gate | failed | return_to: architecture; 6 пунктов missing, из них traceability/risk/oversight создаются на этапе plan — после гейта |
+| Гейт | Статус | Проваленные пункты (id) | Куда возврат |
+|---|---|---|---|
+| BA-gate | passed | — | — |
+| SA-gate | failed | SA-07 | system |
+| Spec-gate | failed | SP-08 | architecture |
+
+### Долг гейта
+
+- **SA-gate** не пройден: провалено SA-07; возврат → system.
+- **Spec-gate** не пройден: провалено SP-08; возврат → architecture.
 
 ## Итерации и повторы
 
