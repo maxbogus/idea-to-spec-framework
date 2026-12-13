@@ -2,7 +2,7 @@
 id: MCP
 title: "MCP. MCP-эндпоинт ITSF и интеграция с чатом: один трекер спецификаций"
 type: epic
-status: ready
+status: archived
 priority: P2
 effort: 13
 unit: hours
@@ -19,6 +19,8 @@ acceptance_criteria:
   - "eval-контракт ITSF-тулов зелёный без модели (как у существующих тулов)"
   - "Cline и personal-assistant видят ITSF-тулы"
 ---
+
+> **Migrated to the taskhub project** (backlog tidy-up): the work is tracked in the TaskHub project `taskhub`; ITSF keeps only the `DX` `--json` contract checker (`tests/test_json_contract.py`).
 
 ## Зачем
 
