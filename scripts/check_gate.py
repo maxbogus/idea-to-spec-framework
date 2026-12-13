@@ -40,6 +40,7 @@ from idea_to_spec.gate_checklists import (  # noqa: E402
     extract_gate_payloads,
     validate_gate_payload,
 )
+from idea_to_spec.json_output import emit  # noqa: E402
 
 
 def check_file(path: Path, expected_gate: str = "") -> list[str]:
@@ -83,9 +84,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Проверка ответа гейта по чеклисту")
     parser.add_argument("file", type=Path, help="JSON-ответ гейта или отчёт с разделом «Гейты»")
     parser.add_argument("--gate", default="", help="Ожидаемое имя гейта (BA-gate, SA-gate, Spec-gate)")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="машинный выход: schema_version, ok, problems, details",
+    )
     args = parser.parse_args(argv)
 
     problems = check_file(args.file, args.gate)
+    if args.json:
+        emit(
+            ok=not problems,
+            problems=problems,
+            details={"file": str(args.file), "gate": args.gate},
+        )
+        return 0 if not problems else 1
     if not problems:
         print(f"check-gate: OK ({args.file})")
         return 0

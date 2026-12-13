@@ -53,6 +53,7 @@ from idea_to_spec.gate_checklists import (  # noqa: E402
     extract_gate_payloads,
     validate_gate_payload,
 )
+from idea_to_spec.json_output import emit  # noqa: E402
 from itsf_taskhub import plan_problems  # noqa: E402
 
 #: Контракт артефактов: он объявляет, кто пишет артефакт (`producer`) и какой
@@ -1565,11 +1566,17 @@ def main(argv: list[str]) -> int:
     Returns:
         0 — проблем нет; 1 — найдены проблемы; 2 — неверные аргументы.
     """
-    if len(argv) < 2:
+    # `--json` — отдельная ветвь вывода: человеческие print-строки не меняются.
+    json_mode = "--json" in argv
+    positional = [arg for arg in argv[1:] if arg != "--json"]
+    if not positional:
         print("Использование: check_run.py <output/run-id>")
         return 2
-    run_dir = Path(argv[1])
+    run_dir = Path(positional[0])
     problems = check_run(run_dir)
+    if json_mode:
+        emit(ok=not problems, problems=problems, details={"run_dir": str(run_dir)})
+        return 0 if not problems else 1
     if not problems:
         print(f"check-run: OK ({run_dir})")
         return 0

@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from idea_to_spec.json_output import emit
+
 
 class NoRunsError(RuntimeError):
     """Прогоны не найдены: проверять нечего, и это не тихий успех."""
@@ -108,13 +110,34 @@ def main(argv: list[str] | None = None) -> int:
     """Напечатать список прогонов (по одному в строке)."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default="output", help="каталог прогонов")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="машинный выход: schema_version, ok, problems, details",
+    )
     args = parser.parse_args(argv)
 
+    out_root = str(args.root)
     try:
         runs = discover_runs(Path(args.root))
     except NoRunsError as error:
-        print(f"check-runs: FAILED — {error}", file=sys.stderr)
+        if args.json:
+            emit(
+                ok=False,
+                problems=[str(error)],
+                details={"out_root": out_root, "run_count": 0, "runs": []},
+            )
+        else:
+            print(f"check-runs: FAILED — {error}", file=sys.stderr)
         return 1
+
+    if args.json:
+        emit(
+            ok=True,
+            problems=[],
+            details={"out_root": out_root, "run_count": len(runs), "runs": runs},
+        )
+        return 0
 
     for run in runs:
         print(run)

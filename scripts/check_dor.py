@@ -43,6 +43,7 @@ import re
 import sys
 from pathlib import Path
 
+from idea_to_spec.json_output import emit
 from idea_to_spec.paths import REPO_ROOT
 
 #: Каталог шаблонов: по нему распознаётся шаблонная пустышка.
@@ -371,12 +372,31 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="exit 1 при недостающих диаграммах",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="машинный выход: schema_version, ok, problems, details",
+    )
     args = parser.parse_args(argv)
 
     run_dir = Path(args.run_dir)
     profile = str(args.profile)
     problems = check_dor(run_dir, profile)
     expected, resolved = resolve_profile(run_dir, profile)
+
+    if args.json:
+        emit(
+            ok=not problems,
+            problems=problems,
+            details={
+                "run_dir": str(run_dir),
+                "profile": profile,
+                "resolved": resolved,
+                "expected": sorted(expected),
+                "present": _present(run_dir),
+            },
+        )
+        return 1 if (args.strict and problems) else 0
 
     if problems:
         print(
