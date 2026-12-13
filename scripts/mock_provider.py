@@ -1235,6 +1235,60 @@ def _gate_answer(merged: dict[str, Any]) -> str:
     )
 
 
+def corrupted_gate_answer(merged: dict[str, Any], kind: str) -> str:
+    """Испорченный вердикт гейта для негативных тестов (E2E-GATES-0.7).
+
+    Собирается из `prompts/gate-checklists.yaml`, как и корректный ответ, но с
+    заложенным дефектом контракта — чтобы тест проверял, что `check_run` его
+    ловит, а не что мок умеет врать.
+
+    Args:
+        merged: Переменные кейса (`gate`).
+        kind: Вид порчи: `stamp` — `passed` при проваленном пункте;
+            `na_in_missing` — условный пункт в `missing`; `dropped` — пункт
+            выброшен из `checks`.
+
+    Returns:
+        JSON-строка испорченного ответа гейта.
+    """
+    gate = str(merged.get("gate") or "")
+    spec = gate_spec(gate)
+    checks = [
+        {"id": item.id, "status": "pass", "evidence": f"подтверждено: {item.text}"}
+        for item in spec.items
+    ]
+    missing: list[str] = []
+    status = "passed"
+    return_to = ""
+
+    if kind == "stamp" and checks:
+        checks[0]["status"] = "fail"
+        checks[0]["evidence"] = "в артефактах нет"
+        status, missing, return_to = "passed", [], ""  # гейт-печать: fail при passed
+    elif kind == "na_in_missing":
+        na_id = next((item.id for item in spec.items if item.na_allowed), "")
+        for check in checks:
+            if check["id"] == na_id:
+                check["status"] = "na"
+                check["reason"] = "не применимо"
+                check["evidence"] = ""
+        status = "failed"
+        missing = [na_id]
+        return_to = spec.return_to[0] if spec.return_to else ""
+    elif kind == "dropped" and checks:
+        checks = checks[:-1]
+
+    return _json(
+        {
+            "gate": gate,
+            "status": status,
+            "checks": checks,
+            "missing": missing,
+            "return_to": return_to,
+        }
+    )
+
+
 def build_answer(merged: dict[str, Any]) -> str:
     """Собрать эталонный ответ для кейса.
 
