@@ -88,6 +88,10 @@ make lint-py
 затем `gmake`), `uv` >= 0.5, `npm` 18+, Python 3.11+ (`PYTHON=python` на
 Windows). Для реального eval — Ollama и `qwen3:8b`.
 
+Python-зависимостей минимум: единственная runtime-зависимость — `pyyaml`
+(объявлена в `[project] dependencies`), остальной код на stdlib; инструменты
+разработки — в группе `dev` (pytest, ruff, mypy, types-pyyaml).
+
 Платформы: Linux — полная поддержка; macOS — нужен GNU make; Windows —
 WSL2 (рекомендуется) или Git for Windows. Подробности — `docs/platforms.md`.
 
