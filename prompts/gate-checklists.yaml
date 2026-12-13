@@ -15,7 +15,11 @@
 #                  поставить `na`, но обязан назвать причину. Для остальных
 #                  пунктов `na` — нарушение контракта;
 # - `section`    — необязательный подраздел внутри чеклиста (чек-лист
-#                  безопасности для high-risk доменов).
+#                  безопасности для high-risk доменов);
+# - `machine`    — пункт проверяет код (`true`) или модель (`false`).
+#                  Машинные пункты не отдаются модели: вердикт вычисляется,
+#                  а не спрашивается (E2E-GATES-0.2/0.3). Решение о разметке —
+#                  человека, а не вывод программы.
 #
 # `return_to` перечисляет этапы, на которые гейт вправе вернуть доработку
 # (значения — из enum `stage` в `prompts/orchestrator.md`).
@@ -28,23 +32,32 @@ gates:
     items:
       - id: BA-01
         text: problem statement сформулирован
+        machine: false
       - id: BA-02
         text: success metric измерим
+        machine: false
       - id: BA-03
         text: персоны и контур определены
+        machine: false
       - id: BA-04
         text: JTBD (работы) сформулированы и связаны с персонами
+        machine: true
       - id: BA-05
         text: JTBD связаны с success metric (через Product Manager)
+        machine: false
       - id: BA-06
         text: "scope разделён: MVP (must-have) и полный scope (MoSCoW)"
+        machine: false
       - id: BA-07
         text: домены и тарифы названы
+        machine: false
         na_allowed: true
       - id: BA-08
         text: ограничения зафиксированы
+        machine: false
       - id: BA-09
         text: открытые вопросы выписаны
+        machine: true
 
   - id: SA-gate
     stage: sa_gate
@@ -53,42 +66,57 @@ gates:
     items:
       - id: SA-01
         text: use cases описаны
+        machine: false
       - id: SA-02
         text: функциональные требования перечислены
+        machine: true
       - id: SA-03
         text: нефункциональные требования перечислены
+        machine: false
       - id: SA-04
         text: интеграции названы
+        machine: false
       - id: SA-05
         text: данные и безопасность учтены
+        machine: false
       - id: SA-06
         text: acceptance criteria в формате BDD (Given/When/Then)
+        machine: true
       - id: SA-07
         text: для risk high проведён STRIDE threat modeling
+        machine: true
         na_allowed: true
       - id: SA-08
         text: NFR включает accessibility (WCAG 2.1 AA минимум)
+        machine: false
       - id: SA-09
         text: у каждого NFR есть мера, порог и метод проверки (или маркер «не измеримо»)
+        machine: true
       - id: SA-10
         text: у каждого FR есть негативный критерий приёмки (BDD)
+        machine: true
       - id: SA-11
         text: блок регуляторных требований заполнен
+        machine: false
         na_allowed: true
       - id: SA-12
         text: OWASP Top 10 проверен
+        machine: false
         na_allowed: true
         section: Чек-лист безопасности (для high-risk доменов)
       - id: SA-13
         text: STRIDE threat model построен
+        machine: false
         na_allowed: true
         section: Чек-лист безопасности (для high-risk доменов)
       - id: SA-14
         text: "классификация данных выполнена (public / internal / confidential / restricted)"
+        machine: false
         na_allowed: true
         section: Чек-лист безопасности (для high-risk доменов)
       - id: SA-15
         text: шифрование при хранении и передаче подтверждено
+        machine: false
         na_allowed: true
         section: Чек-лист безопасности (для high-risk доменов)
 
@@ -99,22 +127,32 @@ gates:
     items:
       - id: SP-01
         text: спецификация полна
+        machine: false
       - id: SP-02
         text: "traceability matrix намечена: связь BR → FR заполнена; задачи T-* и статусы покрытия добавляет Plan"
+        machine: true
       - id: SP-03
         text: risk register заполнен
+        machine: true
       - id: SP-04
         text: human oversight plan намечен
+        machine: true
       - id: SP-05
         text: fact-check прогнан, hallucination-log.md заполнен
+        machine: true
       - id: SP-06
         text: requirements-critic прогнан, расхождения зафиксированы и не сглажены
+        machine: true
       - id: SP-07
         text: все допущения помечены как гипотезы
+        machine: false
       - id: SP-08
         text: требования с risk high имеют threat model
+        machine: true
         na_allowed: true
       - id: SP-09
         text: ADR имеют статус, минимум две альтернативы и последствия
+        machine: true
       - id: SP-10
         text: "региональные ограничения отражены (152-ФЗ / GDPR / PIPL / HIPAA)"
+        machine: false

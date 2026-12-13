@@ -67,6 +67,7 @@ class GateItem:
     text: str
     na_allowed: bool = False
     section: str = ""
+    machine: bool = False
 
 
 @dataclass(frozen=True)
@@ -186,6 +187,7 @@ def load_gates(root: Path | None = None) -> dict[str, GateSpec]:
                     text=str(_require(item, "text", item_id)),
                     na_allowed=bool(item.get("na_allowed", False)),
                     section=str(item.get("section") or ""),
+                    machine=bool(item.get("machine", False)),
                 )
             )
         gates[name] = GateSpec(
@@ -267,7 +269,8 @@ def render_markdown(root: Path | None = None) -> str:
                     lines.append(f"### {current_section}")
                     lines.append("")
             suffix = " — допустим статус `na` с причиной" if item.na_allowed else ""
-            lines.append(f"- [ ] `{item.id}`. {item.text}{suffix}")
+            verifier = "код" if item.machine else "модель"
+            lines.append(f"- [ ] `{item.id}`. {item.text}{suffix} — проверяет: {verifier}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
