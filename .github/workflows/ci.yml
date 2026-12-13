@@ -3,6 +3,9 @@ name: ci
 # Платформы: ubuntu — эталон; macos — проверка GNU make и BSD-утилит
 # (macOS по умолчанию поставляет BSD make, Makefile требует GNU).
 # Windows поддерживается через WSL2 и в матрицу не входит: см. docs/platforms.md.
+#
+# Python-матрица 3.11/3.12/3.13 покрывает весь заявленный диапазон
+# requires-python (>=3.11,<3.14): публикуем только проверенное.
 
 on:
   push:
@@ -12,6 +15,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
 
@@ -23,9 +30,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          python-version: ${{ matrix.python-version }}
 
       - name: Install Python dependencies
-        run: uv sync --all-groups
+        run: uv sync --all-groups --python ${{ matrix.python-version }}
 
       - name: Install promptfoo
         run: npm ci
