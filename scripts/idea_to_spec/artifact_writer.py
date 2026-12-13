@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -1458,10 +1458,148 @@ def _role_answer(answers: Mapping[str, Any], role: str) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
+#: Колонки сводной таблицы гейтов (одна для validation-report и run-report).
+GATE_TABLE_COLUMNS: tuple[str, ...] = (
+    "Гейт",
+    "Статус",
+    "Проваленные пункты (id)",
+    "Куда возврат",
+)
+
+
+def _render_gate_table(verdicts: Sequence[Mapping[str, Any]]) -> str:
+    """Собрать сводную таблицу вердиктов гейтов (один источник для двух файлов).
+
+    Args:
+        verdicts: Вердикты гейтов в порядке вызовов (BA-gate ×2 — две строки).
+
+    Returns:
+        Markdown-таблица.
+    """
+    rows: list[list[str]] = []
+    for verdict in verdicts:
+        raw_missing = verdict.get("missing")
+        missing = (
+            ", ".join(str(item) for item in raw_missing)
+            if isinstance(raw_missing, list) and raw_missing
+            else "—"
+        )
+        rows.append(
+            [
+                str(verdict.get("gate") or "—"),
+                str(verdict.get("status") or "—"),
+                missing,
+                str(verdict.get("return_to") or "") or "—",
+            ]
+        )
+    columns = dict.fromkeys(GATE_TABLE_COLUMNS)
+    return _render_table(columns, rows)
+
+
+def _render_gate_debt(verdicts: Sequence[Mapping[str, Any]]) -> str:
+    """Собрать блок «Долг гейта»: что не пройдено, какие пункты, куда возврат.
+
+    Args:
+        verdicts: Вердикты гейтов.
+
+    Returns:
+        Текст блока `### Долг гейта`.
+    """
+    failed = [verdict for verdict in verdicts if str(verdict.get("status")) == "failed"]
+    lines = ["### Долг гейта", ""]
+    if not failed:
+        lines.append("**Долга гейта нет** — все гейты пройдены.")
+        return "\n".join(lines)
+    for verdict in failed:
+        raw_missing = verdict.get("missing")
+        missing = (
+            ", ".join(str(item) for item in raw_missing)
+            if isinstance(raw_missing, list) and raw_missing
+            else "—"
+        )
+        return_to = str(verdict.get("return_to") or "") or "—"
+        gate = str(verdict.get("gate") or "?")
+        lines.append(
+            f"- **{gate}** не пройден: провалено {missing}; возврат → {return_to}."
+        )
+    return "\n".join(lines)
+
+
+def _gate_section_body(verdicts: Sequence[Mapping[str, Any]], with_json: bool) -> str:
+    """Собрать тело раздела «Гейты»: JSON-блоки (опц.), таблица, долг.
+
+    Args:
+        verdicts: Вердикты гейтов.
+        with_json: Писать ли JSON-блоки (их читает `check_run`).
+
+    Returns:
+        Тело раздела markdown.
+    """
+    parts: list[str] = []
+    if with_json:
+        for verdict in verdicts:
+            body = json.dumps(verdict, ensure_ascii=False, indent=2)
+            parts.append(f"```json\n{body}\n```")
+    parts.append(_render_gate_table(verdicts))
+    parts.append(_render_gate_debt(verdicts))
+    return "\n\n".join(parts)
+
+
+def _write_gate_section(
+    run_dir: Path,
+    gate_verdicts: Sequence[Mapping[str, Any]],
+    root: Path,
+    artifact: Mapping[str, Any],
+    with_json: bool,
+) -> list[str]:
+    """Записать раздел «Гейты» поверх остальных разделов артефакта.
+
+    Вердикты — производная от вызовов гейта, поэтому раздел перезаписывается
+    даже в заполненном файле (в отличие от `_write_artifact`): иначе вердикт
+    некуда положить в прогоне, где субагент уже заполнил остальной отчёт.
+    Остальные разделы сохраняются.
+
+    Args:
+        run_dir: Каталог прогона.
+        gate_verdicts: Вердикты гейтов в порядке вызовов.
+        root: Корень репозитория (шаблон).
+        artifact: Запись контракта с `recipe: gates`/`gates_table`.
+        with_json: Писать ли JSON-блоки (для validation-report).
+
+    Returns:
+        Список написанных файлов.
+    """
+    if not gate_verdicts:
+        return []
+    file_name = str(artifact.get("file") or "")
+    template_name = str(artifact.get("template") or "")
+    anchor = str(artifact.get("anchor") or "Гейты")
+    if not file_name or not template_name:
+        return []
+    template_path = root / TEMPLATES_DIR / template_name
+    if not template_path.is_file():
+        return []
+    target = run_dir / file_name
+    base_text = (
+        target.read_text(encoding="utf-8")
+        if target.is_file()
+        else template_path.read_text(encoding="utf-8")
+    )
+    body = _gate_section_body(gate_verdicts, with_json)
+    if re.search(rf"^## {re.escape(anchor)}\s*$", base_text, re.M):
+        text = _replace_section_body(base_text, anchor, body)
+    else:
+        text = base_text.rstrip() + f"\n\n## {anchor}\n\n{body}\n"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return [file_name]
+
+
 def write_run(
     run_dir: Path,
     answers: Mapping[str, Any],
     root: Path = REPO_ROOT,
+    gate_verdicts: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[str]:
     """Разложить ответы ролей по файлам прогона.
 
@@ -1469,6 +1607,8 @@ def write_run(
         run_dir: Каталог прогона (`output/<run-id>`).
         answers: Ответы ролей по именам из `prompts/schemas.yaml`.
         root: Корень репозитория (шаблоны и контракт).
+        gate_verdicts: Вердикты гейтов в порядке вызовов (E2E-GATES-0.6); из
+            них собирается раздел «Гейты» в validation-report.md и run-report.md.
 
     Returns:
         Список написанных файлов (пустой, если ничего не записано).
@@ -1512,6 +1652,18 @@ def write_run(
                 written.extend(_write_questions(run_dir, answers, root))
             elif recipe == "kanban":
                 written.extend(_write_kanban(run_dir, answers, root))
+            elif recipe == "gates":
+                written.extend(
+                    _write_gate_section(
+                        run_dir, gate_verdicts or [], root, artifact, with_json=True
+                    )
+                )
+            elif recipe == "gates_table":
+                written.extend(
+                    _write_gate_section(
+                        run_dir, gate_verdicts or [], root, artifact, with_json=False
+                    )
+                )
             continue
 
         role = str(artifact.get("role") or "")

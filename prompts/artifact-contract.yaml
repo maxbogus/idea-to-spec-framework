@@ -450,12 +450,19 @@ artifacts:
   - file: validation-report.md
     template: validation-report.md
     producer: subagent
+    # Вердикты гейтов пишет сборщик в раздел «Гейты» (E2E-GATES-0.6):
+    # JSON-блок читает check_run, таблица — производная тех же вердиктов.
+    recipe: gates
+    anchor: "Гейты"
   - file: hallucination-log.md
     template: hallucination-log.md
     producer: subagent
   - file: run-report.md
     template: run-report.md
     producer: agent
+    # Та же таблица гейтов из того же источника, что в validation-report.
+    recipe: gates_table
+    anchor: "Гейты"
 
   # --------------------------------------------------- реестр вопросов (сводный)
   - file: open-questions.md

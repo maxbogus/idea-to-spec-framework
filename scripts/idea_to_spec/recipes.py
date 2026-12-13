@@ -124,6 +124,10 @@ IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
         "spec",
         "questions",
         "kanban",
+        # Вердикты гейтов: §«Гейты» в validation-report и та же таблица в
+        # run-report — один источник (E2E-GATES-0.6).
+        "gates",
+        "gates_table",
         # Рецепты секций — все реализованы в `_apply_sections`.
         "scope",
         "acceptance_criteria",
