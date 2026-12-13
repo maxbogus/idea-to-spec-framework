@@ -15,6 +15,9 @@
   `prompts/gate-checklists.md` — производная от YAML (как `skills/INDEX.md`);
 - `render_gate_input` — блок «гейт + чеклист + куда возвращать», который
   получает отдельный вызов гейта (`prompts/roles/gate-reviewer.md`);
+- `render_gate_submission` — полная подача гейта из `prompts/gate-input.yaml`
+  (артефакты с разделителем `=== ФАЙЛ: … ===`, факты о прогоне, инструкция),
+  без выжимки: она теряет прозу и удваивает ложные провалы (E2E-GATES-0.4);
 - `validate_gate_payload` — проверка ответа гейта: полнота `checks[]`,
   согласованность `status` / `missing` / `return_to`, `na` только там, где
   он допустим;
@@ -30,6 +33,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -314,6 +318,130 @@ def render_gate_input(name: str, root: Path | None = None) -> str:
         lines.append(f"- {item.id} — {item.text}{suffix}")
     return "\n".join(lines)
 
+
+
+#: Конфиг подачи гейта (разделитель, факты, инструкция) — E2E-GATES-0.4.
+GATE_INPUT_YAML = Path("prompts") / "gate-input.yaml"
+
+
+@dataclass(frozen=True)
+class GateInputConfig:
+    """Подача гейта: как разделять файлы и что сообщать модели.
+
+    Attributes:
+        artifacts_title: Заголовок блока артефактов.
+        file_separator: Шаблон разделителя файлов с `{name}`.
+        single_artifact_name: Имя единственного артефакта (одна строка).
+        facts_title: Заголовок блока «факты о прогоне».
+        facts_lines: Факты о прогоне.
+        instruction_title: Заголовок блока инструкции.
+        instruction_lines: Инструкция по чтению подачи.
+    """
+
+    artifacts_title: str
+    file_separator: str
+    single_artifact_name: str
+    facts_title: str
+    facts_lines: tuple[str, ...]
+    instruction_title: str
+    instruction_lines: tuple[str, ...]
+
+
+def _as_lines(value: Any) -> tuple[str, ...]:
+    """Привести список строк из YAML к кортежу, отбрасывая пустые.
+
+    Args:
+        value: Значение из YAML (ожидается список строк).
+
+    Returns:
+        Кортеж непустых строк.
+    """
+    if not isinstance(value, list):
+        return ()
+    return tuple(str(line).strip() for line in value if str(line).strip())
+
+
+def load_gate_input_config(root: Path | None = None) -> GateInputConfig:
+    """Загрузить конфиг подачи гейта из `prompts/gate-input.yaml`.
+
+    Args:
+        root: Корень репозитория.
+
+    Returns:
+        Разобранный конфиг.
+
+    Raises:
+        FileNotFoundError: Если файл подачи отсутствует (это tracked-источник).
+        ValueError: Если `file_separator` не содержит `{name}`.
+    """
+    base = root or REPO_ROOT
+    path = base / GATE_INPUT_YAML
+    if not path.is_file():
+        raise FileNotFoundError(f"нет конфига подачи гейта: {path}")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{GATE_INPUT_YAML.as_posix()}: ожидался YAML-объект")
+    raw = cast(dict[str, Any], data)
+    separator = str(raw.get("file_separator") or "")
+    if "{name}" not in separator:
+        raise ValueError(f"{GATE_INPUT_YAML.as_posix()}: file_separator без {{name}}")
+    return GateInputConfig(
+        artifacts_title=str(raw.get("artifacts_title") or "АРТЕФАКТЫ"),
+        file_separator=separator,
+        single_artifact_name=str(raw.get("single_artifact_name") or "артефакты"),
+        facts_title=str(raw.get("facts_title") or "ФАКТЫ О ПРОГОНЕ"),
+        facts_lines=_as_lines(raw.get("facts_lines")),
+        instruction_title=str(raw.get("instruction_title") or "ИНСТРУКЦИЯ"),
+        instruction_lines=_as_lines(raw.get("instruction_lines")),
+    )
+
+
+def render_gate_submission(
+    name: str,
+    artifacts: str | Mapping[str, str],
+    root: Path | None = None,
+) -> str:
+    """Собрать полную подачу гейта: гейт + чеклист + артефакты + факты + инструкция.
+
+    Артефакты передаются как есть (сырые файлы), без выжимки: выжимка теряет
+    прозу и удваивает ложные провалы (измерено, `plan/e2e-gates/README.md`).
+    При передаче отображения файлы разделяются строкой `=== ФАЙЛ: имя ===`,
+    чтобы модель видела, где искать подтверждение.
+
+    Args:
+        name: Имя гейта (`BA-gate`).
+        artifacts: Отображение «имя файла → содержимое» либо одна строка.
+        root: Корень репозитория.
+
+    Returns:
+        Текст подачи, который получает модель.
+    """
+    config = load_gate_input_config(root)
+    gate_block = render_gate_input(name, root)
+    if isinstance(artifacts, Mapping):
+        items = [
+            f"{config.file_separator.format(name=str(filename))}\n{content}"
+            for filename, content in artifacts.items()
+        ]
+    else:
+        items = [
+            f"{config.file_separator.format(name=config.single_artifact_name)}\n{artifacts}"
+        ]
+    artifacts_block = "\n\n".join(items)
+    facts_block = "\n".join(
+        [f"{config.facts_title}:", *[f"- {line}" for line in config.facts_lines]]
+    )
+    instruction_block = "\n".join(
+        [f"{config.instruction_title}:", *[f"- {line}" for line in config.instruction_lines]]
+    )
+    return "\n\n".join(
+        [
+            gate_block,
+            f"{config.artifacts_title}:\n{artifacts_block}",
+            facts_block,
+            instruction_block,
+        ]
+    )
 
 
 def validate_gate_payload(payload: Any, expected_gate: str = "") -> list[str]:

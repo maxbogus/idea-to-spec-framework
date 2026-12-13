@@ -33,7 +33,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from idea_to_spec.gate_checklists import render_gate_input  # noqa: E402
+from idea_to_spec.gate_checklists import render_gate_submission  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _PROMPTS_DIR = _REPO_ROOT / "prompts"
@@ -141,7 +141,7 @@ def transform_vars(vars_block: dict[str, Any]) -> dict[str, Any]:
                 f"кейс {contract.get('id') or vars_block.get('id')!r}: роль gate-reviewer "
                 "требует поля gate (BA-gate | SA-gate | Spec-gate)"
             )
-        result["input"] = f"{render_gate_input(gate)}\n\nАРТЕФАКТЫ:\n{input_text}"
+        result["input"] = render_gate_submission(gate, input_text)
     else:
         result["input"] = input_text
     return result
