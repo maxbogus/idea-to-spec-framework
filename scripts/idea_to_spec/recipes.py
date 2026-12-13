@@ -70,6 +70,9 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "integrations": ("integrations",),
     # Архитектура (§9 spec.md): C4-компоненты и DFD — из `components` Architect.
     "components": ("components",),
+    # CJM (cjm.md) — из ответа Designer: этапы, экраны, трения, доступность,
+    # локализация, сводка (TRUST-0.4, долг D3).
+    "cjm": ("user_flows", "screens", "friction_points", "accessibility", "localization", "cjm"),
     # --- рецепты секций brief.md (TRUST-0.2, долг D1) ---
     # Вопрос, который решаем, — из `problem_statement` Product Manager.
     "brief_question": ("problem_statement",),
@@ -128,6 +131,7 @@ IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
         "data_section",
         "integrations",
         "components",
+        "cjm",
         "brief_question",
         "brief_goal",
         "brief_constraints",

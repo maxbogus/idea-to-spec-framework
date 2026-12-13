@@ -40,6 +40,7 @@ def _mock_answers() -> dict[str, Any]:
     from mock_provider import (
         _architect,
         _ba,
+        _designer,
         _pm,
         _project_manager,
         _sa,
@@ -50,6 +51,7 @@ def _mock_answers() -> dict[str, Any]:
         "business-analyst": json.loads(_ba()),
         "system-analyst": json.loads(_sa()),
         "architect": json.loads(_architect()),
+        "designer": json.loads(_designer()),
         "project-manager": json.loads(_project_manager()),
     }
 

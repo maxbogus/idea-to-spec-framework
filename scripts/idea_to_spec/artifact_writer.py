@@ -776,6 +776,127 @@ def _apply_components(text: str, answer: Mapping[str, Any]) -> str:
     return pattern.sub("\n".join(lines), text, count=1)
 
 
+def _apply_cjm(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить `cjm.md` из ответа роли Designer (TRUST-0.4, D3).
+
+    Роль Designer до этого в контракте не встречалась: все семь её полей
+    были мертвы (F049), `cjm.md` оставался шаблоном, хотя от него зависит
+    пункт SA-08 (доступность touchpoint). Таблица этапов берётся из
+    `cjm.stages` (готовая структура: этап, touchpoint, действие, эмоция,
+    боль, возможность); при их отсутствии — из `user_flows` (шаги × экраны
+    × точки трения). Нарратив — из `cjm.narrative`, плюс пометки
+    `accessibility` и `localization`.
+
+    Args:
+        text: Текст шаблона.
+        answer: Ответ Designer.
+
+    Returns:
+        Текст с заполненными разделами.
+    """
+
+    designer = answer
+    cjm = designer.get("cjm") if isinstance(designer.get("cjm"), Mapping) else {}
+
+    rows: list[list[str]] = []
+    stages = cjm.get("stages") if isinstance(cjm, Mapping) else None
+    if isinstance(stages, list):
+        for entry in stages:
+            if not isinstance(entry, Mapping):
+                continue
+            stage = _cell_text(entry.get("stage"))
+            if not stage:
+                continue
+            rows.append(
+                [
+                    stage,
+                    _cell_text(entry.get("touchpoint")),
+                    _cell_text(entry.get("action")),
+                    _cell_text(entry.get("emotion")),
+                    _cell_text(entry.get("pain")),
+                    _cell_text(entry.get("opportunity")),
+                ]
+            )
+
+    if not rows:
+        screens = designer.get("screens")
+        screen_names = (
+            [
+                _cell_text(item.get("name"))
+                for item in screens
+                if isinstance(item, Mapping) and _cell_text(item.get("name"))
+            ]
+            if isinstance(screens, list)
+            else []
+        )
+        friction = designer.get("friction_points")
+        first_pain = _cell_text(friction[0]) if isinstance(friction, list) and friction else ""
+        flows = designer.get("user_flows")
+        if isinstance(flows, list):
+            index = 0
+            for flow in flows:
+                if not isinstance(flow, Mapping):
+                    continue
+                steps = flow.get("steps")
+                if not isinstance(steps, list):
+                    continue
+                for step in steps:
+                    action = _cell_text(step)
+                    if not action:
+                        continue
+                    index += 1
+                    touchpoint = (
+                        screen_names[min(index - 1, len(screen_names) - 1)] if screen_names else ""
+                    )
+                    rows.append([f"{index}. {action}", touchpoint, action, "", first_pain, ""])
+
+    if not rows:
+        return text
+
+    table_lines = [
+        "| Этап | Touchpoint | Действие | Эмоция | Боль | Возможность |",
+        "|---|---|---|---|---|---|",
+    ]
+    table_lines.extend("| " + " | ".join(cell or "—" for cell in row) + " |" for row in rows)
+    text = _replace_table(text, "Таблица этапов", "\n".join(table_lines))
+
+    narrative = _cell_text(cjm.get("narrative")) if isinstance(cjm, Mapping) else ""
+    persona = _cell_text(cjm.get("persona")) if isinstance(cjm, Mapping) else ""
+    notes: list[str] = []
+    if persona:
+        notes.append(f"Персона: **{persona}**.")
+    if narrative:
+        notes.append(narrative)
+    accessibility = designer.get("accessibility")
+    if isinstance(accessibility, Mapping):
+        parts: list[str] = []
+        if _cell_text(accessibility.get("wcag_level")):
+            parts.append(f"WCAG {_cell_text(accessibility.get('wcag_level'))}")
+        if _cell_text(accessibility.get("contrast_ratio")):
+            parts.append(f"контраст {_cell_text(accessibility.get('contrast_ratio'))}")
+        parts.append("клавиатура: " + ("да" if accessibility.get("keyboard_navigation") else "нет"))
+        parts.append(
+            "screen reader: "
+            + ("протестирован" if accessibility.get("screen_reader_tested") else "не тестирован")
+        )
+        standards = accessibility.get("regional_standards")
+        if isinstance(standards, list) and standards:
+            parts.append("стандарты: " + ", ".join(_cell_text(item) for item in standards))
+        notes.append("**Доступность:** " + "; ".join(part for part in parts if part) + ".")
+    localization = designer.get("localization")
+    if isinstance(localization, Mapping):
+        locales = localization.get("supported_locales")
+        locales_text = (
+            ", ".join(_cell_text(item) for item in locales) if isinstance(locales, list) else ""
+        )
+        rtl = "да" if localization.get("rtl") else "нет"
+        notes.append(f"**Локализация:** {locales_text or '—'}; RTL: {rtl}.")
+    if notes:
+        text = _replace_section_body(text, "Нарратив (от лица персоны)", "\n\n".join(notes))
+
+    return text
+
+
 def _write_spec(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[str]:
     """Собрать спецификацию из ответов System Analyst и Architect.
 
@@ -975,6 +1096,8 @@ def _apply_sections(
             text = _apply_integrations(text, answers)
         elif recipe == "components":
             text = _apply_components(text, answer)
+        elif recipe == "cjm":
+            text = _apply_cjm(text, answer)
         elif recipe == "brief_question":
             text = _apply_brief_question(text, answer)
         elif recipe == "brief_goal":

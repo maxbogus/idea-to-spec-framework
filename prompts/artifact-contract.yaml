@@ -75,7 +75,7 @@ version: 1
 #
 # 19/66 на 2026-12-01: 22 поля объявлены долгом (D1 7, D2 6, D3 7, D5 2).
 coverage:
-  min_covered: 34
+  min_covered: 40
 
 # Поля ответа ролей, которые не ведут в артефакт.
 #
@@ -105,32 +105,8 @@ dropped_fields:
     reason: должно попасть в risk-register.md или spec.md §9
     task: D2
   - role: designer
-    field: accessibility
-    reason: должно попасть в cjm.md как доступность touchpoint — от него зависит SA-08
-    task: D3
-  - role: designer
-    field: cjm
-    reason: должно попасть в cjm.md — единственный артефакт роли Designer
-    task: D3
-  - role: designer
-    field: friction_points
-    reason: должно попасть в cjm.md как «боль» этапа
-    task: D3
-  - role: designer
-    field: localization
-    reason: должно попасть в cjm.md как локализация touchpoint
-    task: D3
-  - role: designer
     field: presentation
-    reason: должно попасть в run-report.md §«Пакеты диаграмм»
-    task: D3
-  - role: designer
-    field: screens
-    reason: должно попасть в cjm.md как touchpoint этапа
-    task: D3
-  - role: designer
-    field: user_flows
-    reason: должно попасть в cjm.md как этапы пути
+    reason: должно попасть в run-report.md §«Пакеты диаграмм» — отдельный носитель, не CJM
     task: D3
   - role: system-analyst
     field: spec
@@ -397,6 +373,16 @@ artifacts:
         role: architect
       - recipe: data_section
         role: system-analyst
+
+  # ------------------------------------------------------------- CJM (Designer)
+  # Собирается только из разделов (как brief.md): таблица этапов + нарратив +
+  # пометки — не одна таблица, которую можно описать колонками.
+  - file: cjm.md
+    template: cjm.md
+    producer: collector
+    sections:
+      - recipe: cjm
+        role: designer
 
   # ----------------------------------------------------------- план (копия)
   - file: plan.json

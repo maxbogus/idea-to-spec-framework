@@ -353,3 +353,16 @@ def test_spec_integrations_and_components_are_filled(tmp_path: Path) -> None:
     # шаблонный плейсхолдер не остался
     assert "Presentation — ..." not in spec
 
+
+def test_cjm_is_written_from_designer(tmp_path: Path) -> None:
+    """cjm.md собирается из ответа Designer — этапы, touchpoint, боль, доступность (TRUST-0.4)."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "cjm.md").read_text(encoding="utf-8")
+
+    assert "Осознание" in text  # этап из cjm.stages
+    assert "поиск приложения" in text  # touchpoint
+    assert "нет доверия" in text  # боль
+    assert "WCAG AA" in text  # доступность
+    assert "ru, en" in text  # локализация
+
