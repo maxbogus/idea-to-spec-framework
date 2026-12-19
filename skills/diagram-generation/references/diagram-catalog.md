@@ -7,7 +7,7 @@
 
 | Источник | Диаграмма | Файл | Роль |
 |---|---|---|---|
-| `personas.md` + `jtbd.md` + `use-cases.md` + user flow | CJM | `cjm.md` | Designer |
+| `personas.md` + `jtbd.md` + `use-cases.md` + user flow | CJM | `diagrams/cjm.mmd` | Designer |
 | `use-cases.md` (`UC-*`) × `jtbd.md` (`J-*`) | Use Case (`usecase-beta`) | `diagrams/use-case.mmd` | SA |
 | шаги `UC-*` | Sequence | `diagrams/sequence.mmd` | SA |
 | `spec.md §6` данные | ER | `diagrams/er.mmd` | SA |

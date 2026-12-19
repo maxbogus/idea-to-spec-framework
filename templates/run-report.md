@@ -56,7 +56,7 @@
 
 | Пак | Включён | Источник (`spec.md`) | Диаграммы |
 |---|---|---|---|
-| base | да | §2, §6, §9 | use-case, sequence, c4-context, c4-container |
+| base | да | §2, §6, §9 | use-case, sequence, c4-context, c4-container, cjm |
 | extended |  | §6, §9 | er, dfd-*, c4-*, bpmn, activity, gantt |
 | behavior |  | §18 | state |
 | domain |  | §11 | domain-map, event-storming |

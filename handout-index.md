@@ -21,7 +21,7 @@
 | Business Analyst | `prompts/roles/business-analyst.md` | `fact-hypothesis-forecast.md` | `mock-respondents.md`, `collect-sources.md` | `personas.md`, `jtbd.md`, `business-requirements.md` (scope по MoSCoW, конкурентный анализ, privacy impact), `sources/manifest.jsonl` + `sources/raw/` (источники и их происхождение) | BA-gate |
 | System Analyst | `prompts/roles/system-analyst.md` | `fact-hypothesis-forecast.md` | `detect-contradictions.md`, `analyze-data.md`, `quantify-nfr.md`, `define-acceptance.md`, `diagram-generation.md` | `use-cases.md`, `functional-requirements.md` (BDD-AC, compliance, threat model), `nonfunctional-requirements.md`, `data-mapping.md` (field-level маппинг источник → приёмник), `spec.md`, `diagrams/use-case.mmd`, `sequence.mmd`, `er.mmd`, `dfd-context.mmd`, `dfd-level1.mmd`, `dfd-level2.mmd`, `dfd-level3.mmd` | SA-gate |
 | Architect | `prompts/roles/architect.md` | `decision-keeper.md` | `detect-contradictions.md`, `record-decision.md`, `diagram-generation.md` | ADR (с альтернативами) и интеграции в `spec.md`, `diagrams/c4-context.mmd`, `c4-container.mmd`, `activity.mmd` | Spec-gate |
-| Designer | `prompts/roles/designer.md` | — | `mock-respondents.md`, `diagram-generation.md` | `cjm.md`, user flow / wireframe в `spec.md`, accessibility (WCAG), heuristic evaluation, design tokens | — |
+| Designer | `prompts/roles/designer.md` | — | `mock-respondents.md`, `diagram-generation.md` | `cjm.md`, `diagrams/cjm.mmd`, user flow / wireframe в `spec.md`, accessibility (WCAG), heuristic evaluation, design tokens | — |
 | Project Manager | `prompts/roles/project-manager.md` | `decision-keeper.md`, `strategy-and-verification.md` | `analyze-data.md`, `diagram-generation.md` | `traceability-matrix.md` (задача `T-*` → `FR-*`/`BR-*` → статус покрытия), `risk-register.md`, `human-oversight-plan.md`, `raci-matrix.md` (R/A/C/I по deliverable), `resource-plan.md` (Skill & Capacity + allocation + роли/тип работ), `kanban-board.md` (статусы задач), `incident-matrix.md` (severity × impact), WBS / critical path / buffer, `diagrams/gantt.mmd`, `diagrams/dependency-graph.mmd` | Spec-gate |
 | Fact-check (субагент) | `subagents/fact-check.md` | `fact-hypothesis-forecast.md` | — | `validation-report.md`, `hallucination-log.md` | Spec-gate |
 | Критик (субагент) | `subagents/requirements-critic.md` | — | `detect-contradictions.md` | раздел «Качество и полнота» в `validation-report.md`, `open-questions.md` | Spec-gate |
@@ -48,7 +48,7 @@
 
 | Источник | Диаграмма | Файл |
 |---|---|---|
-| `personas.md` + `jtbd.md` + `use-cases.md` + user flow | CJM | `cjm.md` |
+| `personas.md` + `jtbd.md` + `use-cases.md` + user flow | CJM | `diagrams/cjm.mmd` |
 | `use-cases.md` (`UC-*`) × `jtbd.md` (`J-*`) | Use Case (`usecase-beta`) | `diagrams/use-case.mmd` |
 | шаги `UC-*` | Sequence | `diagrams/sequence.mmd` |
 | `spec.md §6` данные | ER | `diagrams/er.mmd` |

@@ -70,6 +70,7 @@ BASE_DIAGRAMS: tuple[str, ...] = (
     "sequence",
     "c4-context",
     "c4-container",
+    "cjm",
 )
 
 #: Расширенный уровень: 10 `.mmd`; канонический BPMN проверяется отдельно.

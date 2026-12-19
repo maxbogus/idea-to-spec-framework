@@ -8,7 +8,7 @@
 # `specs/` в проекте-потребителе).
 #
 # Diagrams come in tiers (see prompts/start.md, Step 2):
-#   base     — always created: use-case, sequence, c4-context, c4-container;
+#   base     — always created: use-case, sequence, c4-context, c4-container, cjm;
 #   extended — created with "full" or "all": er, dfd-*, c4-component,
 #              c4-deployment, bpmn-process, activity, gantt;
 #   packs    — copied only when named: behavior, domain, process, ux, data,
@@ -96,7 +96,7 @@ mkdir -p "$OUT/diagrams"
 artifacts="brief open-questions personas jtbd business-requirements functional-requirements nonfunctional-requirements use-cases spec traceability-matrix risk-register human-oversight-plan validation-report hallucination-log cjm run-report raci-matrix resource-plan data-mapping kanban-board incident-matrix"
 
 # Базовый уровень диаграмм — создаётся всегда.
-base_diagrams="use-case.mmd sequence.mmd c4-context.mmd c4-container.mmd"
+base_diagrams="use-case.mmd sequence.mmd c4-context.mmd c4-container.mmd cjm.mmd"
 # Расширенный уровень — при full или all.
 extended_diagrams="er.mmd dfd-context.mmd dfd-level1.mmd dfd-level2.mmd dfd-level3.mmd c4-component.mmd c4-deployment.mmd bpmn-process.mmd activity.mmd gantt.mmd dependency-graph.mmd"
 

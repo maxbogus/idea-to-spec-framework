@@ -81,6 +81,7 @@ output/<run-id>/
     sequence.mmd
     c4-context.mmd
     c4-container.mmd
+    cjm.mmd
 ```
 
 **Расширенный уровень (добавляется по требованию или по сложности):**
@@ -199,7 +200,7 @@ RUN=<run-id> PROFILE=full`.
 use case — из `UC-*` (нативные `usecase-beta`, актор = человечек; нужен
 `mermaid-cli >= 12.0.0`); sequence — из шагов UC, ER и DFD (L0–L3) — из
 `spec.md §6/§9`, C4 (C1–C4) — из §9, BPMN — из ключевого UC,
-Gantt — из roadmap, CJM — из персон × JTBD × UC.
+Gantt — из roadmap, CJM — из персон × JTBD × UC (лента этапов — `diagrams/cjm.mmd`).
 
 Диаграммы паков питает условный раздел спецификации: §11 домены и события →
 `domain-map`, `event-storming`; §12 происхождение данных → `data-lineage`;
