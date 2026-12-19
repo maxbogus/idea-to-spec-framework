@@ -1513,8 +1513,11 @@ def template_artifacts_left_unfilled(
 
 #: Машинные пункты гейта (источник — `prompts/gate-checklists.yaml`).
 MACHINE_ITEMS: tuple[str, ...] = (
+    "BA-02",
     "BA-04",
+    "BA-05",
     "BA-09",
+    "SA-01",
     "SA-02",
     "SA-06",
     "SA-07",
@@ -1776,6 +1779,120 @@ def _machine_ba09(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str
     return MACHINE_FAIL, "open-questions.md: открытые вопросы не выписаны"
 
 
+#: Признак строки с метрикой успеха в `brief.md §Цель` (новый формат сборщика).
+_METRIC_HINT_RE: re.Pattern[str] = re.compile(r"метрик[аи]\s+успеха", re.I)
+#: Числовая цель метрики: в очищенном §Цель должно быть число (80%, 6 месяцев).
+_METRIC_TARGET_RE: re.Pattern[str] = re.compile(r"\d")
+#: Маркеры-гипотезы и id вопросов: их цифры не считаются числовой целью.
+_METRIC_NOISE_RE: re.Pattern[str] = re.compile(r"\[[^\]]*\]|\bQ-\d+\b", re.I)
+#: Заголовок колонки связи JTBD с метрикой успеха (в нормализованном виде).
+_JTBD_METRIC_HEADER_HINTS: tuple[str, ...] = (
+    "метрикойуспеха",
+    "successmetric",
+    "success_metric",
+)
+
+
+def _machine_ba02(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """BA-02: success metric измерим (числовая цель в `brief.md §Цель`).
+
+    Новый формат сборщика пишет строку «**Метрика успеха:** …; цель: N%…».
+    Метрика без числовой цели — провал. Легаси-бриф без маркера «метрика
+    успеха» принимается: старый формат не знал этой строки (условная
+    проверка по формату, как SA-06/SA-09).
+    """
+    del defined
+    brief = _read(run_dir / "brief.md")
+    if not brief.strip():
+        return MACHINE_FAIL, "brief.md: файл пуст — метрику успеха не проверить"
+    goal = _named_section(brief, "Цель") or brief
+    if not _METRIC_HINT_RE.search(goal):
+        return MACHINE_PASS, ""
+    clean = _METRIC_NOISE_RE.sub(" ", goal)
+    if _METRIC_TARGET_RE.search(clean):
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "brief.md: метрика успеха без числовой цели"
+
+
+def _machine_ba05(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """BA-05: JTBD связаны с success metric PM (колонка метрики заполнена).
+
+    Новый формат `jtbd.md` несёт колонку «Связь с метрикой успеха» — у каждой
+    строки `J-*` она заполнена. Легаси-`jtbd.md` без такой колонки принимается
+    (условная проверка по формату, как SA-06/SA-09).
+    """
+    del defined
+    text = _read(run_dir / "jtbd.md")
+    if not text.strip():
+        return MACHINE_FAIL, "jtbd.md: файл пуст — JTBD не сформулированы"
+    rows = _rows(text)
+    header = _find_header(rows)
+    if header is None:
+        # Легаси-формат без таблицы (`JTBD-1: …` списком) — проверять нечего.
+        return MACHINE_PASS, ""
+    metric_at: int | None = None
+    for index, cell in enumerate(header):
+        normalized = _normalize_header(cell)
+        if any(hint in normalized for hint in _JTBD_METRIC_HEADER_HINTS):
+            metric_at = index
+            break
+    if metric_at is None:
+        return MACHINE_PASS, ""
+    seen = 0
+    empty: list[str] = []
+    for cells in rows:
+        if not cells or cells is header:
+            continue
+        if re.match(r"J-\d+", cells[0]) is None:
+            continue
+        seen += 1
+        value = cells[metric_at].strip() if metric_at < len(cells) else ""
+        if _is_placeholder(value):
+            empty.append(cells[0])
+    if seen == 0:
+        return MACHINE_FAIL, "jtbd.md: нет строк JTBD"
+    if empty:
+        return MACHINE_FAIL, "jtbd.md: нет связи с метрикой успеха у " + ", ".join(empty[:5])
+    return MACHINE_PASS, ""
+
+
+def _uc_filled(text: str) -> bool:
+    """Есть ли в `use-cases.md` заполненный use case (таблица или раздел UC-*).
+
+    Args:
+        text: Текст `use-cases.md`.
+
+    Returns:
+        True, если найден `UC-*` с содержанием (не шаблонная строка).
+    """
+
+    if _filled_id_rows(text, ID_PATTERNS["UC"]) >= 1:
+        return True
+    for line in text.splitlines():
+        match = re.search(r"\bUC-\d+\b", line)
+        if match is None:
+            continue
+        rest = line[match.end() :]
+        if re.sub(r"[\s|`*:—\-–#.]+", "", rest):
+            return True
+    return False
+
+
+def _machine_sa01(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
+    """SA-01: use cases описаны (есть заполненный `UC-*` в use-cases.md).
+
+    Легаси-совместимо: принимает и таблицу, и разделы `## UC-1: …`; шаблонная
+    строка `| UC-1 |  |  |` заполненной не считается.
+    """
+    del defined
+    text = _read(run_dir / "use-cases.md")
+    if not text.strip():
+        return MACHINE_FAIL, "use-cases.md: файл пуст — use cases не описаны"
+    if _uc_filled(text):
+        return MACHINE_PASS, ""
+    return MACHINE_FAIL, "use-cases.md: нет заполненных UC-*"
+
+
 def _machine_sa02(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str]:
     """SA-02: функциональные требования перечислены (есть FR-*)."""
     del run_dir
@@ -1913,8 +2030,11 @@ def _machine_sp09(run_dir: Path, defined: dict[str, set[str]]) -> tuple[str, str
 
 #: Правило на каждый машинный пункт: id → функция (run_dir, defined) → вердикт.
 MACHINE_RULES: dict[str, Callable[[Path, dict[str, set[str]]], tuple[str, str]]] = {
+    "BA-02": _machine_ba02,
     "BA-04": _machine_ba04,
+    "BA-05": _machine_ba05,
     "BA-09": _machine_ba09,
+    "SA-01": _machine_sa01,
     "SA-02": _machine_sa02,
     "SA-06": _machine_sa06,
     "SA-07": _machine_threat,

@@ -1,6 +1,6 @@
-"""Машинные вердикты гейта по 14 пунктам — E2E-GATES-0.3.
+"""Машинные вердикты гейта по 17 пунктам — E2E-GATES-0.3.
 
-Зачем. 14 из 34 пунктов чеклиста проверяет код, а не модель
+Зачем. 17 из 34 пунктов чеклиста проверяет код, а не модель
 (`prompts/gate-checklists.yaml`, `machine: true`). Здесь фиксируется, что:
 
 - `machine_gate_verdicts` даёт вердикт по каждому машинному id и называет
@@ -50,7 +50,7 @@ def _status(run: Path, item_id: str) -> str:
 
 
 def test_machine_items_match_yaml_split() -> None:
-    """14 машинных id совпадают с `machine: true` в YAML (сторож 0.2↔0.3)."""
+    """17 машинных id совпадают с `machine: true` в YAML (сторож 0.2↔0.3)."""
     yaml_machine = {
         item.id
         for spec in load_gates(REPO_ROOT).values()
@@ -58,7 +58,7 @@ def test_machine_items_match_yaml_split() -> None:
         if item.machine
     }
     assert yaml_machine == set(MACHINE_ITEMS)
-    assert len(MACHINE_ITEMS) == 14
+    assert len(MACHINE_ITEMS) == 17
 
 
 def test_na_only_for_allowed(tmp_path: Path) -> None:
@@ -95,6 +95,66 @@ def test_ba04_pass_and_fail(tmp_path: Path) -> None:
     assert _status(empty, "BA-04") == "fail"
 
 
+def test_ba02_success_metric_measurable(tmp_path: Path) -> None:
+    """BA-02: метрика успеха с числовой целью — pass; без цели — fail; легаси — pass."""
+    measurable = _run(
+        tmp_path,
+        {"brief.md": "## Цель\n\n**Метрика успеха:** доля клиентов; цель: 80%\n"},
+        sub="measurable",
+    )
+    assert _status(measurable, "BA-02") == "pass"
+
+    no_target = _run(
+        tmp_path,
+        {"brief.md": "## Цель\n\n**Метрика успеха:** нет данных\n"},
+        sub="no_target",
+    )
+    assert _status(no_target, "BA-02") == "fail"
+
+    legacy = _run(
+        tmp_path,
+        {"brief.md": "## Цель\n\nПринять решение о приоритетах.\n"},
+        sub="legacy",
+    )
+    assert _status(legacy, "BA-02") == "pass"
+
+
+def test_ba05_jtbd_links_success_metric(tmp_path: Path) -> None:
+    """BA-05: колонка метрики заполнена — pass; пустая — fail; легаси — pass."""
+    filled = _run(
+        tmp_path,
+        {
+            "jtbd.md": (
+                "| ID | Персона | Связь с метрикой успеха |\n"
+                "|---|---|---|\n"
+                "| J-1 | P-1 | доля клиентов; цель 80% |\n"
+            )
+        },
+        sub="filled",
+    )
+    assert _status(filled, "BA-05") == "pass"
+
+    empty = _run(
+        tmp_path,
+        {
+            "jtbd.md": (
+                "| ID | Персона | Связь с метрикой успеха |\n"
+                "|---|---|---|\n"
+                "| J-1 | P-1 |  |\n"
+            )
+        },
+        sub="empty",
+    )
+    assert _status(empty, "BA-05") == "fail"
+
+    legacy = _run(
+        tmp_path,
+        {"jtbd.md": "| ID | Работа | Персона |\n|---|---|---|\n| J-1 | работа | P-1 |\n"},
+        sub="legacy",
+    )
+    assert _status(legacy, "BA-05") == "pass"
+
+
 def test_ba09_pass_and_fail(tmp_path: Path) -> None:
     """Заполненная строка вопроса — pass, пустая заглушка — fail."""
     filled = _run(
@@ -110,6 +170,30 @@ def test_ba09_pass_and_fail(tmp_path: Path) -> None:
         sub="placeholder",
     )
     assert _status(placeholder, "BA-09") == "fail"
+
+
+def test_sa01_use_cases_described(tmp_path: Path) -> None:
+    """SA-01: заполненный UC-* — pass; шаблонная строка — fail; заголовок — pass."""
+    filled = _run(
+        tmp_path,
+        {"use-cases.md": "| ID | Актор | Цель |\n|---|---|---|\n| UC-1 | P-1 | отчёт |\n"},
+        sub="filled",
+    )
+    assert _status(filled, "SA-01") == "pass"
+
+    template = _run(
+        tmp_path,
+        {"use-cases.md": "| ID | Актор | Цель |\n|---|---|---|\n| UC-1 |  |  |\n"},
+        sub="template",
+    )
+    assert _status(template, "SA-01") == "fail"
+
+    heading = _run(
+        tmp_path,
+        {"use-cases.md": "## UC-1: Инициация\n\n**Актор**: P-1\n"},
+        sub="heading",
+    )
+    assert _status(heading, "SA-01") == "pass"
 
 
 def test_sa02_pass_and_fail(tmp_path: Path) -> None:

@@ -35,7 +35,7 @@ gates:
         machine: false
       - id: BA-02
         text: success metric измерим
-        machine: false
+        machine: true
       - id: BA-03
         text: персоны и контур определены
         machine: false
@@ -44,7 +44,7 @@ gates:
         machine: true
       - id: BA-05
         text: JTBD связаны с success metric (через Product Manager)
-        machine: false
+        machine: true
       - id: BA-06
         text: "scope разделён: MVP (must-have) и полный scope (MoSCoW)"
         machine: false
@@ -66,7 +66,7 @@ gates:
     items:
       - id: SA-01
         text: use cases описаны
-        machine: false
+        machine: true
       - id: SA-02
         text: функциональные требования перечислены
         machine: true
