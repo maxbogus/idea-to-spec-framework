@@ -170,6 +170,7 @@ make check-links RUN=demo-001 REPO=<project>  # ссылки «Коммит / т
 make check-schemas         # схемы ответов ролей: prompts/schemas.yaml ↔ промпты ↔ eval
 make check-artifact-contract # контракт артефактов: колонки шаблонов ↔ ответы ролей
 make analytics RUN=demo-001
+make pdf RUN=demo-001      # все .md и .png прогона в один PDF (pandoc + headless Chrome)
 make list-runs
 make start                 # показать prompts/start.md
 make eval-setup            # uv sync + npm install

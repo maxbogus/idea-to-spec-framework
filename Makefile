@@ -45,7 +45,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -218,6 +218,9 @@ list-runs: ## Список прогонов (OUT_ROOT)
 
 analytics: ## Сводка метрик прогона: make analytics RUN=auto-002
 	@$(PYTHON) $(SCRIPTS)/session_analytics.py "$(OUT_ROOT)/$(RUN)"
+
+pdf: ## Собрать .md и .png прогона в один PDF: make pdf RUN=auto-006 [OUT=path.pdf]
+	@$(PYTHON) $(SCRIPTS)/export_pdf.py "$(OUT_ROOT)/$(RUN)" $(if $(OUT),--out "$(OUT)",)
 
 clean-png: ## Удалить отрендеренные PNG (source остаются)
 	@shopt -s nullglob; \
