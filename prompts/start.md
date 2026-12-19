@@ -163,16 +163,18 @@ RUN=<run-id> PROFILE=full`.
 
 ## Шаг 3. Конвейер
 
-| Этап | Роль + промпт | Метод / скил | Артефакт | Гейт |
-|---|---|---|---|---|
-| Intake | `prompts/orchestrator.md` | бриф | `brief.md`, `open-questions.md` | — |
-| Business | `prompts/roles/product-manager.md`, `prompts/roles/business-analyst.md` | `methods/variants.md`, `methods/strategy-and-verification.md`, `skills/collect-sources/SKILL.md`, `skills/mock-respondents/SKILL.md` | `personas.md`, `jtbd.md`, `business-requirements.md` | **BA-gate** (`prompts/gate-checklists.md`) |
-| Design (Sketch) | `prompts/roles/designer.md` | `skills/mock-respondents/SKILL.md` | user flow (заготовка `spec.md`) | — |
-| System | `prompts/roles/system-analyst.md` | `methods/fact-hypothesis-forecast.md`, `skills/detect-contradictions/SKILL.md`, `skills/analyze-data/SKILL.md`, `skills/quantify-nfr/SKILL.md`, `skills/define-acceptance/SKILL.md` | `use-cases.md`, `functional-requirements.md`, `nonfunctional-requirements.md` | **SA-gate** |
-| Architecture | `prompts/roles/architect.md` | `methods/decision-keeper.md`, `skills/detect-contradictions/SKILL.md`, `skills/record-decision/SKILL.md` | `spec.md` (архитектурные ссылки) | — |
-| Validation | `subagents/fact-check.md`, `subagents/requirements-critic.md` | `methods/fact-hypothesis-forecast.md`, `skills/detect-contradictions/SKILL.md` | `validation-report.md` (в т.ч. раздел «Качество и полнота»), `hallucination-log.md` | **Spec-gate** |
-| Plan | `prompts/roles/project-manager.md` | `methods/decision-keeper.md`, `methods/strategy-and-verification.md` | `plan.json`, `traceability-matrix.md`, `risk-register.md`, `human-oversight-plan.md` | **Spec-gate** |
-| Design (CJM) | `prompts/roles/designer.md` | `skills/mock-respondents/SKILL.md`, `skills/diagram-generation/SKILL.md` | `cjm.md` | — |
+<!-- pipeline:start -->
+| Этап | Роль + промпт | Вход | Выход | Гейт после | Возврат |
+|---|---|---|---|---|---|
+| Intake | `prompts/orchestrator.md` | идея пользователя | `brief.md`, `open-questions.md` | — | — |
+| Business | `prompts/roles/product-manager.md`, `prompts/roles/business-analyst.md` | `brief.md`, `open-questions.md` | `personas.md`, `jtbd.md`, `business-requirements.md` | **BA-gate** | `business` |
+| Design (Sketch) | `prompts/roles/designer.md` | `personas.md`, `jtbd.md`, `business-requirements.md` | `spec.md` | — | — |
+| System | `prompts/roles/system-analyst.md` | `brief.md`, `personas.md`, `jtbd.md`, `business-requirements.md`, `spec.md` | `use-cases.md`, `functional-requirements.md`, `nonfunctional-requirements.md` | **SA-gate** | `system` |
+| Architecture | `prompts/roles/architect.md` | `use-cases.md`, `functional-requirements.md`, `nonfunctional-requirements.md` | `spec.md` | — | — |
+| Validation | `subagents/fact-check.md`, `subagents/requirements-critic.md` | `spec.md`, `use-cases.md`, `functional-requirements.md`, `nonfunctional-requirements.md` | `validation-report.md`, `hallucination-log.md` | — | — |
+| Plan | `prompts/roles/project-manager.md` | `spec.md`, `validation-report.md`, `functional-requirements.md`, `nonfunctional-requirements.md`, `use-cases.md` | `plan.json`, `traceability-matrix.md`, `risk-register.md`, `human-oversight-plan.md` | **Spec-gate** | `architecture`, `system` |
+| Design (CJM) | `prompts/roles/designer.md` | `personas.md`, `jtbd.md`, `use-cases.md` | `cjm.md` | — | — |
+<!-- pipeline:end -->
 
 Порядок жёсткий: не переходи к System, пока не закрыт BA-gate; не переходи
 к Spec-gate, пока не прогнаны fact-check и requirements-critic. Провал

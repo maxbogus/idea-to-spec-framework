@@ -1,0 +1,86 @@
+# Машинно-читаемый конвейер прогона.
+#
+# Зачем отдельный файл. Порядок этапов раньше жил только прозой в
+# `prompts/start.md` (Шаг 3), и оркестратор решал его сам — значит, шаг можно
+# пропустить, и заметит это только человек. Здесь этап — запись с полями:
+#
+# - `id`        — значение из enum `stage` в `prompts/orchestrator.md`;
+# - `name`      — человеческое имя этапа (как в таблице Шага 3);
+# - `role`      — промпт(ы), которые исполняют этап;
+# - `input`     — что этап читает на входе (артефакты прошлых этапов/бриф);
+# - `output`    — что этап оставляет в `output/<run-id>/`;
+# - `gate`      — гейт после этапа (имя из `prompts/gate-checklists.yaml`);
+#                 пусто — гейта нет;
+# - `return_to` — куда гейт возвращает прогон при провале (как в гейте).
+#
+# Источник правды — этот файл; таблица «Шаг 3. Конвейер» в `prompts/start.md`
+# — производная от него (как `prompts/gate-checklists.md`). Проверка —
+# `make check-pipeline`, перегенерация — `make pipeline-index`. Содержимое
+# этапа (что именно делает роль) остаётся в промптах ролей.
+
+stages:
+  - id: intake
+    name: Intake
+    role: [prompts/orchestrator.md]
+    input: [идея пользователя]
+    output: [brief.md, open-questions.md]
+    gate: ""
+    return_to: []
+
+  - id: business
+    name: Business
+    role: [prompts/roles/product-manager.md, prompts/roles/business-analyst.md]
+    input: [brief.md, open-questions.md]
+    output: [personas.md, jtbd.md, business-requirements.md]
+    gate: BA-gate
+    return_to: [business]
+
+  - id: design_sketch
+    name: "Design (Sketch)"
+    role: [prompts/roles/designer.md]
+    input: [personas.md, jtbd.md, business-requirements.md]
+    output: [spec.md]
+    gate: ""
+    return_to: []
+
+  - id: system
+    name: System
+    role: [prompts/roles/system-analyst.md]
+    input: [brief.md, personas.md, jtbd.md, business-requirements.md, spec.md]
+    output: [use-cases.md, functional-requirements.md, nonfunctional-requirements.md]
+    gate: SA-gate
+    return_to: [system]
+
+  - id: architecture
+    name: Architecture
+    role: [prompts/roles/architect.md]
+    input: [use-cases.md, functional-requirements.md, nonfunctional-requirements.md]
+    output: [spec.md]
+    gate: ""
+    return_to: []
+
+  - id: validation
+    name: Validation
+    role: [subagents/fact-check.md, subagents/requirements-critic.md]
+    input: [spec.md, use-cases.md, functional-requirements.md, nonfunctional-requirements.md]
+    output: [validation-report.md, hallucination-log.md]
+    # Гейт Spec-gate стоит на этапе plan: его машинные пункты SP-02
+    # (traceability-matrix) и SP-03 (risk-register) заполняет Project Manager.
+    gate: ""
+    return_to: []
+
+  - id: plan
+    name: Plan
+    role: [prompts/roles/project-manager.md]
+    input: [spec.md, validation-report.md, functional-requirements.md, nonfunctional-requirements.md, use-cases.md]
+    output: [plan.json, traceability-matrix.md, risk-register.md, human-oversight-plan.md]
+    gate: Spec-gate
+    return_to: [architecture, system]
+
+  - id: design_cjm
+    name: "Design (CJM)"
+    role: [prompts/roles/designer.md]
+    input: [personas.md, jtbd.md, use-cases.md]
+    output: [cjm.md]
+    gate: ""
+    return_to: []

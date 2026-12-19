@@ -71,9 +71,12 @@ make eval-mock
 make eval
 make e2e                   # сквозной прогон: роли → артефакты → гейты → экспорт
 make e2e-taskhub           # round-trip с TaskHub (нужен соседний checkout)
+make run RUN=auto-006 IDEA="..."  # полный прогон конвейера с Ollama (~40 мин, ночной)
 make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001 [SUPERSEDES=<old-run>] [FORMAT=md|json|ai-tasks]
 make skills-index          # перегенерировать skills/INDEX.md
 make gates-index           # перегенерировать prompts/gate-checklists.md из YAML
+make check-pipeline        # Шаг 3 prompts/start.md соответствует prompts/pipeline.yaml
+make pipeline-index        # перегенерировать Шаг 3 prompts/start.md из prompts/pipeline.yaml
 make check-gate FILE=output/demo-001/validation-report.md  # вердикт гейта по чеклисту
 uv run idea-to-spec-framework connect --framework .  # проверить подключение
 make lint-py

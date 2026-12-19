@@ -45,7 +45,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -68,6 +68,9 @@ scaffold-full: ## Развернуть каркас прогона со всем
 scaffold-all: ## Каркас + расширенные диаграммы + все паки: make scaffold-all RUN=demo-all
 	@bash $(SCRIPTS)/scaffold-run.sh "$(RUN)" all "" "$(OUT_ROOT)"
 
+run: ## Полный прогон конвейера с реальной моделью (ночной, ~40 мин): make run RUN=auto-006 IDEA="..."
+	@uv run python scripts/run_pipeline.py --run "$(RUN)" --idea "$(IDEA)" --out-root "$(OUT_ROOT)" --model "$(OLLAMA_MODEL)"
+
 taskhub-export: ## Экспорт прогона в бэклог TaskHub: make taskhub-export RUN=auto-001 [DEST=<project>/docs/backlog/itsf-<run>] [SUPERSEDES=<old-run>] [FORMAT=md|json|ai-tasks]
 	@uv run idea-to-spec-framework export-taskhub --run "$(OUT_ROOT)/$(RUN)" $(if $(DEST),--dest "$(DEST)",) $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)",) $(if $(FORMAT),--format "$(FORMAT)",)
 
@@ -86,7 +89,7 @@ render-all: ## Отрендерить диаграммы всех прогоно
 	done; \
 	if [ $$found -eq 0 ]; then echo "Нет прогонов с диаграммами в $(OUT_ROOT)/"; fi
 
-check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
+check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-pipeline check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
 
 check-refs: ## Проверить, что все ссылки на md/mmd резолвятся
 	@ok=1; \
@@ -155,6 +158,12 @@ check-gates: ## Проверить, что prompts/gate-checklists.md соотв
 
 gates-index: ## Перегенерировать prompts/gate-checklists.md из YAML
 	@uv run python scripts/render_gate_checklists.py --write
+
+check-pipeline: ## Проверить, что Шаг 3 в prompts/start.md соответствует prompts/pipeline.yaml
+	@uv run python scripts/render_pipeline.py --check
+
+pipeline-index: ## Перегенерировать Шаг 3 prompts/start.md из prompts/pipeline.yaml
+	@uv run python scripts/render_pipeline.py --write
 
 check-gate: ## Проверить ответ гейта по чеклисту: make check-gate FILE=gate.json [GATE=BA-gate]
 	@uv run python scripts/check_gate.py "$(FILE)" $(if $(GATE),--gate $(GATE),)

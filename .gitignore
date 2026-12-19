@@ -32,6 +32,8 @@ output/*/_raw/
 # Экспорт в TaskHub по умолчанию пишется рядом с прогоном и не коммитится:
 # у потребителя бэклог живёт в его проекте (`docs/backlog/itsf-<run>`).
 output/*/taskhub/
+# Логи ночных прогонов (`make run`): трейс, сырые дампы, stdout.
+logs/
 
 # ===== OS / editor =====
 .DS_Store
