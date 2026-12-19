@@ -48,3 +48,12 @@ logs/
 dist/
 build/
 _itsf/
+
+# ===== Generated / derived artefacts (not tracked) =====
+# Личные тестовые входы (кейс-пример): не исходники фреймворка.
+input/
+# Рендер диаграмм и экспорт PDF регенерируются (`make render`, `make pdf`).
+output/*/diagrams/*.png
+output/*/*.pdf
+# Сырые источники прогона (данные заказчика) — в репо не хранятся.
+output/*/sources/raw/
