@@ -38,6 +38,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "name": "fact-check",
   "role": "fact-check",
   "inputs": {"claims": ["..."], "source_id": "..."},

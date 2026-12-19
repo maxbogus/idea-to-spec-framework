@@ -45,6 +45,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "findings": [
     {
       "where": "FR-1 / NFR-1",
