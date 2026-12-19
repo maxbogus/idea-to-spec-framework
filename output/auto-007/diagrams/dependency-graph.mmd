@@ -1,0 +1,7 @@
+%% Dependency graph: задачи T-* и рёбра depends_on из plan.json.
+%% Производная: узлы — plan.tasks[].id, рёбра — plan.tasks[].depends_on.
+%% Узел, которого нет в плане, — придуман; такая диаграмма не строится.
+flowchart LR
+    T1["T-1"]
+    T2["T-2"]
+    T1 --> T2

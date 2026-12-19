@@ -1,0 +1,272 @@
+{
+  "prompt_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "tasks": [
+    {
+      "id": "T-1",
+      "wbs_ref": "WBS-1.1",
+      "requirement_refs": [
+        "FR-1",
+        "BR-1"
+      ],
+      "title": "Формирование синтетического каталога достижимости",
+      "estimate_hours": 16,
+      "story_points": 5,
+      "depends_on": [],
+      "is_critical_path": true,
+      "buffer_percent": 20,
+      "owner": "business-analyst",
+      "required_role": "data-analyst",
+      "work_type": "data",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "данные проверены",
+        "отчет сформирован",
+        "результаты согласованы"
+      ]
+    },
+    {
+      "id": "T-2",
+      "wbs_ref": "WBS-1.2",
+      "requirement_refs": [
+        "FR-2",
+        "BR-2"
+      ],
+      "title": "Интеграция климатических и рыночных данных",
+      "estimate_hours": 20,
+      "story_points": 7,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 20,
+      "owner": "data-engineer",
+      "required_role": "data-engineer",
+      "work_type": "data",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "данные интегрированы",
+        "проверка на корректность",
+        "результаты согласованы"
+      ]
+    },
+    {
+      "id": "T-3",
+      "wbs_ref": "WBS-1.3",
+      "requirement_refs": [
+        "FR-3",
+        "BR-3"
+      ],
+      "title": "Формирование прозрачных рекомендаций",
+      "estimate_hours": 24,
+      "story_points": 8,
+      "depends_on": [
+        "T-2"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 20,
+      "owner": "data-scientist",
+      "required_role": "data-scientist",
+      "work_type": "data",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "рекомендации сформированы",
+        "проверка на корректность",
+        "результаты согласованы"
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "id": "R-1",
+      "description": "Недостаток данных для анализа",
+      "likelihood": "high",
+      "impact": "high",
+      "owner": "data-analyst",
+      "control": "Разработка стратегии сбора данных и интеграции внешних источников"
+    },
+    {
+      "id": "R-2",
+      "description": "Низкая точность рекомендаций",
+      "likelihood": "medium",
+      "impact": "medium",
+      "owner": "data-scientist",
+      "control": "Разработка и тестирование алгоритмов анализа данных"
+    },
+    {
+      "id": "R-3",
+      "description": "Нарушение конфиденциальности данных",
+      "likelihood": "medium",
+      "impact": "high",
+      "owner": "security-officer",
+      "control": "Реализация шифрования и контроля доступа"
+    }
+  ],
+  "raci": [
+    {
+      "deliverable": "Синтетический каталог достижимости",
+      "responsible": "data-analyst",
+      "accountable": "business-analyst",
+      "consulted": [
+        "data-scientist",
+        "security-officer"
+      ],
+      "informed": [
+        "product-manager"
+      ]
+    },
+    {
+      "deliverable": "Интеграция климатических и рыночных данных",
+      "responsible": "data-engineer",
+      "accountable": "data-architect",
+      "consulted": [
+        "data-scientist",
+        "security-officer"
+      ],
+      "informed": [
+        "product-manager"
+      ]
+    },
+    {
+      "deliverable": "Прозрачные рекомендации",
+      "responsible": "data-scientist",
+      "accountable": "data-architect",
+      "consulted": [
+        "business-analyst",
+        "security-officer"
+      ],
+      "informed": [
+        "product-manager"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "role": "data-analyst",
+      "skills": [
+        "data-analysis",
+        "sql",
+        "python"
+      ],
+      "capacity_hours": 80,
+      "allocated_hours": 40,
+      "gap": "0",
+      "requirements": [
+        "FR-1",
+        "BR-1"
+      ],
+      "tasks": [
+        "T-1"
+      ],
+      "work_types": [
+        "data"
+      ]
+    },
+    {
+      "role": "data-engineer",
+      "skills": [
+        "data-engineering",
+        "sql",
+        "python"
+      ],
+      "capacity_hours": 80,
+      "allocated_hours": 40,
+      "gap": "0",
+      "requirements": [
+        "FR-2",
+        "BR-2"
+      ],
+      "tasks": [
+        "T-2"
+      ],
+      "work_types": [
+        "data"
+      ]
+    },
+    {
+      "role": "data-scientist",
+      "skills": [
+        "machine-learning",
+        "python",
+        "statistics"
+      ],
+      "capacity_hours": 80,
+      "allocated_hours": 40,
+      "gap": "0",
+      "requirements": [
+        "FR-3",
+        "BR-3"
+      ],
+      "tasks": [
+        "T-3"
+      ],
+      "work_types": [
+        "data"
+      ]
+    }
+  ],
+  "roadmap": [
+    "Формирование синтетического каталога достижимости",
+    "Интеграция климатических и рыночных данных",
+    "Формирование прозрачных рекомендаций"
+  ],
+  "review_points": [
+    "После формирования синтетического каталога достижимости",
+    "После интеграции климатических и рыночных данных",
+    "После формирования прозрачных рекомендаций"
+  ],
+  "open_questions": [
+    "Какие внешние источники данных использовать для анализа?",
+    "Какие метрики использовать для оценки точности рекомендаций?",
+    "Какие методы шифрования использовать для защиты данных?"
+  ],
+  "planning": {
+    "wbs": [
+      {
+        "id": "WBS-1",
+        "name": "Обоснование приоритетов",
+        "level": 1,
+        "parent": null
+      },
+      {
+        "id": "WBS-1.1",
+        "name": "Формирование синтетического каталога достижимости",
+        "level": 2,
+        "parent": "WBS-1"
+      },
+      {
+        "id": "WBS-1.2",
+        "name": "Интеграция климатических и рыночных данных",
+        "level": 2,
+        "parent": "WBS-1"
+      },
+      {
+        "id": "WBS-1.3",
+        "name": "Формирование прозрачных рекомендаций",
+        "level": 2,
+        "parent": "WBS-1"
+      }
+    ],
+    "critical_path": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "total_buffer_hours": 40,
+    "agile_metrics": {
+      "velocity_target": 30,
+      "cycle_time_target_days": 5
+    }
+  }
+}
