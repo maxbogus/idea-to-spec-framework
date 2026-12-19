@@ -42,6 +42,15 @@ GATE_REPAIR_SUFFIX = (
     "списка КУДА ВОЗВРАЩАТЬ, при passed — пустую строку."
 )
 
+#: Добор пропущенных пунктов. Живой прогон auto-007 показал: модель стабильно
+#: отдаёт не все id чеклиста (SA-gate — 14 из 15, пропуская SA-15), и ремонтный
+#: повтор это не чинит. Добор спрашивает только пропущенные id и доливает их.
+MISSING_FILL_SUFFIX = (
+    "\n\nВ ПРЕДЫДУЩЕМ ОТВЕТЕ В checks[] НЕ ХВАТАЕТ ПУНКТОВ ЧЕКЛИСТА. Верни ТОЛЬКО "
+    "JSON-объект вида {\"checks\": [...]} с записями для пропущенных пунктов: id, "
+    "status (pass|fail|na), evidence (для na — reason). Остальные пункты не повторяй."
+)
+
 #: Маркер цитирования/подтверждения и маркер отрицания для детектора.
 _CONFIRM_RE = re.compile(
     r"(\bесть\b|\bприсутств\w*|\bподтвержд\w*|\bсодержит\b|\bзаполнен\w*|"
@@ -221,6 +230,125 @@ def detect_evidence_contradictions(payload: Any) -> list[str]:
     return problems
 
 
+def _missing_check_ids(payload: Mapping[str, Any], gate_name: str, base: Path) -> list[str]:
+    """Пункты чеклиста, которых нет в `payload['checks']`.
+
+    Args:
+        payload: Разобранный ответ гейта.
+        gate_name: Имя гейта.
+        base: Корень репозитория.
+
+    Returns:
+        id пунктов в порядке чеклиста.
+    """
+
+    spec = gate_spec(gate_name, base)
+    checks = payload.get("checks")
+    have = {
+        str(entry.get("id"))
+        for entry in (checks if isinstance(checks, list) else [])
+        if isinstance(entry, Mapping) and entry.get("id")
+    }
+    return [item.id for item in spec.items if item.id not in have]
+
+
+def _rebuild_verdict(
+    checks: list[Mapping[str, Any]],
+    gate_name: str,
+    base: Path,
+    template: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Собрать вердикт из полного `checks[]`: пересчитать missing/status/return_to.
+
+    Args:
+        checks: Записи `checks[]` (порядок неважен, дубли отбрасываются).
+        gate_name: Имя гейта.
+        base: Корень репозитория.
+        template: Исходный payload (переносится как основа).
+
+    Returns:
+        Payload со всеми пунктами чеклиста в порядке чеклиста.
+    """
+
+    spec = gate_spec(gate_name, base)
+    by_id: dict[str, Mapping[str, Any]] = {}
+    for entry in checks:
+        if isinstance(entry, Mapping) and entry.get("id"):
+            by_id.setdefault(str(entry["id"]), entry)
+    merged = dict(template)
+    merged["checks"] = [by_id[item.id] for item in spec.items if item.id in by_id]
+    failed = sorted(
+        str(entry.get("id"))
+        for entry in merged["checks"]
+        if str(entry.get("status") or "") == "fail"
+    )
+    merged["missing"] = failed
+    merged["status"] = "failed" if failed else "passed"
+    if failed:
+        if merged.get("return_to") not in spec.return_to:
+            merged["return_to"] = spec.return_to[0] if spec.return_to else ""
+    else:
+        merged["return_to"] = ""
+    return merged
+
+
+def _normalize_verdict(
+    payload: Mapping[str, Any],
+    gate_name: str,
+    base: Path,
+) -> Mapping[str, Any]:
+    """Пересобрать производные поля вердикта, если `checks[]` полон.
+
+    Модель иногда отдаёт полный `checks[]`, но с расхождениями в `missing` и
+    `status` (например, `na`-пункты перечислены в missing). Контракт требует
+    выводить `missing`/`status` из `checks[]` — пересобираем их, а не бракуем
+    ответ.
+    """
+
+    checks = payload.get("checks")
+    if not isinstance(checks, list):
+        return payload
+    spec = gate_spec(gate_name, base)
+    present = {
+        str(entry.get("id"))
+        for entry in checks
+        if isinstance(entry, Mapping) and entry.get("id")
+    }
+    if any(item.id not in present for item in spec.items):
+        return payload
+    return _rebuild_verdict(
+        [entry for entry in checks if isinstance(entry, Mapping)],
+        gate_name,
+        base,
+        payload,
+    )
+
+
+def _merge_filled_checks(
+    payload: Mapping[str, Any],
+    extra: Mapping[str, Any],
+    gate_name: str,
+    base: Path,
+) -> dict[str, Any]:
+    """Долить добранные `checks[]` в payload и пересчитать status/missing/return_to.
+
+    Args:
+        payload: Исходный ответ гейта (с пропущенными пунктами).
+        extra: Ответ добора (`{"checks": [...]}` — только пропущенные пункты).
+        gate_name: Имя гейта.
+        base: Корень репозитория.
+
+    Returns:
+        Новый payload со всеми пунктами чеклиста в порядке чеклиста.
+    """
+
+    checks: list[Mapping[str, Any]] = []
+    for source in (payload.get("checks"), extra.get("checks")):
+        if isinstance(source, list):
+            checks.extend(entry for entry in source if isinstance(entry, Mapping))
+    return _rebuild_verdict(checks, gate_name, base, payload)
+
+
 def run_gate(
     gate_name: str,
     artifacts: str | Mapping[str, str],
@@ -256,7 +384,11 @@ def run_gate(
     attempts = 0
     for attempt in range(max_repairs + 1):
         attempts = attempt + 1
-        prompt = base_prompt if attempt == 0 else base_prompt + GATE_REPAIR_SUFFIX
+        if attempt == 0:
+            prompt = base_prompt
+        else:
+            details = "\n".join(f"- {problem}" for problem in problems)
+            prompt = base_prompt + GATE_REPAIR_SUFFIX + f"\n\nОШИБКИ ПРЕДЫДУЩЕГО ОТВЕТА:\n{details}"
         text = call_model(prompt)
         raw_responses.append(text)
         payload = _loads_payload(text)
@@ -266,6 +398,29 @@ def run_gate(
         problems = validate_gate_payload(payload, gate_name)
         if not problems:
             break
+
+    if isinstance(payload, dict) and problems:
+        missing_ids = _missing_check_ids(payload, gate_name, base)
+        if missing_ids:
+            follow_prompt = (
+                base_prompt
+                + GATE_REPAIR_SUFFIX
+                + f"\n\nПРОПУЩЕНЫ ПУНКТЫ: {', '.join(missing_ids)}."
+                + MISSING_FILL_SUFFIX
+            )
+            text = call_model(follow_prompt)
+            raw_responses.append(text)
+            attempts += 1
+            extra = _loads_payload(text)
+            if isinstance(extra, dict):
+                payload = _merge_filled_checks(payload, extra, gate_name, base)
+                problems = validate_gate_payload(payload, gate_name)
+
+    if isinstance(payload, dict) and problems:
+        normalized = _normalize_verdict(payload, gate_name, base)
+        if normalized is not payload:
+            payload = dict(normalized)
+            problems = validate_gate_payload(payload, gate_name)
 
     if payload is None or problems:
         # Ошибка контракта видна как проблема, а не как тихий пропуск.

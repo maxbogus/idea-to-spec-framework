@@ -157,6 +157,20 @@ def test_run_gate_valid_first_attempt() -> None:
     assert result.problems == []
 
 
+def test_run_gate_normalizes_derived_fields_from_checks() -> None:
+    """checks[] полон, но missing/status расходятся — пересобираем из checks[]."""
+    payload = _model_payload("BA-gate")
+    payload["status"] = "failed"
+    payload["missing"] = ["BA-01"]
+    payload["return_to"] = "business"
+
+    result = run_gate("BA-gate", "x", _fake([_text(payload), _text(payload)]))
+
+    assert result.problems == []
+    assert result.payload is not None
+    assert result.payload["status"] == "passed"
+
+
 def test_run_gate_repairs_contract_once() -> None:
     """Нарушение контракта → один ремонт с домен-подсказкой, затем успех."""
     bad = _model_payload("BA-gate", nas=("BA-04",))  # na на обязательном пункте
@@ -169,9 +183,45 @@ def test_run_gate_repairs_contract_once() -> None:
 
     result = run_gate("BA-gate", "x", fake)
     assert result.attempts == 2
-    assert prompts[1].endswith(GATE_REPAIR_SUFFIX)
+    assert GATE_REPAIR_SUFFIX in prompts[1]
     assert result.payload is not None
     assert result.problems == []
+
+
+def test_run_gate_repair_prompt_names_the_problem() -> None:
+    """Ремонтный повтор называет конкретную ошибку контракта (какой id пропущен)."""
+    bad = _model_payload("BA-gate")
+    bad["checks"] = [check for check in bad["checks"] if check["id"] != "BA-09"]
+    prompts: list[str] = []
+
+    def fake(prompt: str) -> str:
+        prompts.append(prompt)
+        return _text(bad) if len(prompts) == 1 else _text(_model_payload("BA-gate"))
+
+    result = run_gate("BA-gate", "x", fake)
+    assert result.attempts == 2
+    assert "в checks нет пунктов: BA-09" in prompts[1]
+
+
+def test_run_gate_fills_missing_checks_from_followup() -> None:
+    """Модель пропустила пункт в checks[] — добор только пропущенных id."""
+    bad = _model_payload("BA-gate")
+    bad["checks"] = [check for check in bad["checks"] if check["id"] != "BA-09"]
+    good = _model_payload("BA-gate")
+    extra = {"checks": [check for check in good["checks"] if check["id"] == "BA-09"]}
+    replies = [_text(bad), _text(bad), _text(extra)]
+    prompts: list[str] = []
+
+    def fake(prompt: str) -> str:
+        prompts.append(prompt)
+        return replies[len(prompts) - 1]
+
+    result = run_gate("BA-gate", "x", fake)
+
+    assert result.attempts == 3
+    assert result.payload is not None
+    assert result.problems == []
+    assert "BA-09" in prompts[2]
 
 
 def test_run_gate_contract_error_is_visible() -> None:
