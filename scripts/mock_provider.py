@@ -36,6 +36,11 @@ if _SCRIPTS_DIR not in sys.path:
 from idea_to_spec.gate_checklists import gate_spec  # noqa: E402
 from idea_to_spec.multi_turn import run_turns, scenario_fork, scenario_turns  # noqa: E402
 
+#: Подпись целостности промпта в mock-ответе. Реальный прогон получает
+#: SHA-256 от оркестратора, mock отдаёт фиксированную строку того же типа:
+#: структурная проверка `role_schema` требует поле, а не конкретное значение.
+MOCK_PROMPT_HASH = "sha256:mock-eval"
+
 
 def _load_context(raw: str) -> dict[str, Any]:
     """Разобрать JSON-аргумент context.
@@ -98,6 +103,8 @@ def _json(payload: dict[str, Any]) -> str:
     Returns:
         JSON-строка в UTF-8.
     """
+    if isinstance(payload, dict) and "prompt_hash" not in payload:
+        payload = {**payload, "prompt_hash": MOCK_PROMPT_HASH}
     return json.dumps(payload, ensure_ascii=False)
 
 

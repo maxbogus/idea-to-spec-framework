@@ -45,7 +45,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -86,7 +86,7 @@ render-all: ## Отрендерить диаграммы всех прогоно
 	done; \
 	if [ $$found -eq 0 ]; then echo "Нет прогонов с диаграммами в $(OUT_ROOT)/"; fi
 
-check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-public check-ledger check-cross-refs check-schemas check-artifact-contract check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
+check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
 
 check-refs: ## Проверить, что все ссылки на md/mmd резолвятся
 	@ok=1; \
@@ -136,6 +136,9 @@ check-cross-refs: ## Проверить согласованность иден�
 
 check-schemas: ## Проверить машинно-читаемые схемы ответов ролей (prompts/schemas.yaml)
 	@uv run python scripts/check_role_schemas.py
+
+check-prompt-hash: ## Проверить реестр хешей промптов ролей (prompts/prompt-hashes.json)
+	@uv run python scripts/prompt_hash.py --check
 
 check-artifact-contract: ## Проверить контракт артефактов: колонки шаблонов ↔ ответы ролей
 	@uv run python scripts/check_artifact_contract.py

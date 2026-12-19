@@ -65,6 +65,15 @@
 передаёт роль, а не применяет скилы сам. Перед Spec-gate обязательно
 запускай `subagents/fact-check.md` и заполняй `hallucination-log.md`.
 
+## Целостность промпта
+
+Каждый вызов роли несёт `PROMPT_HASH` — SHA-256 тела промпта этой роли
+(реестр `prompts/prompt-hashes.json`, счётчик `scripts/prompt_hash.py`).
+Передавай хеш во входе вызова и проверяй после ответа: `prompt_hash` в
+ответе роли обязан совпасть с переданным. Несовпадение — в роль попал не
+весь промпт (обрезано контекстное окно), поэтому ответ не принимается, а
+вызов повторяется. Правило 16 в `rules.md`.
+
 ## Чего ты НЕ делаешь
 
 - Не пропускаешь этапы.
@@ -83,6 +92,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "mode": "auto|chat|hybrid (ровно тот режим, что задан во входе)",
   "stage": "intake|business|ba_gate|design_sketch|system|sa_gate|architecture|validation|spec_gate|plan|design_cjm|done",
   "completeness": {"passed": true, "missing": []},

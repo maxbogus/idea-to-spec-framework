@@ -32,6 +32,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "components": [
     {
       "name": "...",

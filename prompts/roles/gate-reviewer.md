@@ -46,6 +46,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "gate": "BA-gate",
   "status": "failed",
   "checks": [

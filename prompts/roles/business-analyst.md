@@ -44,6 +44,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "personas": [
     {
       "id": "P-1",

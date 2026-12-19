@@ -236,6 +236,7 @@ def test_validate_payload_reports_wrong_item_type() -> None:
 def test_validate_payload_accepts_full_answer() -> None:
     """Полный ответ роли проходит проверку схемы."""
     payload = {
+        "prompt_hash": "sha256:mock",
         "problem_statement": "x",
         "success_metric": {"name": "m", "target": "1", "baseline": "0"},
         "constraints": [],

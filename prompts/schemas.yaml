@@ -35,6 +35,7 @@ roles:
   orchestrator:
     prompt: prompts/orchestrator.md
     fields:
+      prompt_hash: {type: string}
       mode: {type: string}
       stage: {type: string}
       completeness: {type: object}
@@ -47,6 +48,7 @@ roles:
   product-manager:
     prompt: prompts/roles/product-manager.md
     fields:
+      prompt_hash: {type: string}
       problem_statement: {type: string}
       success_metric: {type: object}
       constraints: {type: array, items: string}
@@ -60,6 +62,7 @@ roles:
   business-analyst:
     prompt: prompts/roles/business-analyst.md
     fields:
+      prompt_hash: {type: string}
       personas: {type: array, items: object}
       contour: {type: string}
       jobs_to_be_done: {type: array, items: object}
@@ -74,6 +77,7 @@ roles:
   system-analyst:
     prompt: prompts/roles/system-analyst.md
     fields:
+      prompt_hash: {type: string}
       use_cases: {type: array, items: object}
       functional_requirements: {type: array, items: object}
       nonfunctional_requirements: {type: array, items: object}
@@ -87,6 +91,7 @@ roles:
   architect:
     prompt: prompts/roles/architect.md
     fields:
+      prompt_hash: {type: string}
       components: {type: array, items: object}
       integrations: {type: array, items: object}
       adr: {type: array, items: object}
@@ -97,6 +102,7 @@ roles:
   designer:
     prompt: prompts/roles/designer.md
     fields:
+      prompt_hash: {type: string}
       user_flows: {type: array, items: object}
       screens: {type: array, items: object}
       accessibility: {type: object}
@@ -108,6 +114,7 @@ roles:
   project-manager:
     prompt: prompts/roles/project-manager.md
     fields:
+      prompt_hash: {type: string}
       tasks: {type: array, items: object}
       risks: {type: array, items: object}
       raci: {type: array, items: object}
@@ -120,6 +127,7 @@ roles:
   gate-reviewer:
     prompt: prompts/roles/gate-reviewer.md
     fields:
+      prompt_hash: {type: string}
       gate: {type: string}
       status: {type: string}
       checks: {type: array, items: object}
@@ -131,6 +139,7 @@ roles:
   critic:
     prompt: subagents/requirements-critic.md
     fields:
+      prompt_hash: {type: string}
       findings: {type: array, items: object}
       verdict: {type: object}
       open_questions: {type: array, items: string}
@@ -138,6 +147,7 @@ roles:
   fact-check:
     prompt: subagents/fact-check.md
     fields:
+      prompt_hash: {type: string}
       name: {type: string}
       role: {type: string}
       inputs: {type: object}

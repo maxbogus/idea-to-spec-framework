@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "prompts": {
+    "architect": "63d4913e09661a606695aee22910566ef865e2ec7dfcc1ab33d511c9303ebe45",
+    "business-analyst": "0c75f4fdbd4d523bd49baeaca35b1ef88ccdcc4da6c60ccf40baa80b17145e21",
+    "critic": "d31fe539b3c9feed4f849517d62602ac758f88435cf1d58efb60f49664dd0a7b",
+    "designer": "7ea4baa8c734a587a619e24286988b2dfe8b1329c42c93b5adb3cd9b60f68920",
+    "fact-check": "8862338fafc87a110067ac9a9f9bb46c0652916e75a3f939d1d10479609a799a",
+    "gate-reviewer": "7a7d805204401cc793893dd9e6ed221a9907c263a8e8a922b7ae60998077e2b1",
+    "orchestrator": "b28408cb277ca2981c43bb221dd1f706a4eabb1682285801842ce0ce75ef89df",
+    "product-manager": "38232fa469642080bfa718ce534b2fa705df4a25e3517d7388e944b1bead9791",
+    "project-manager": "2436eb9b8062e8e71aaf13313062cd115e2f3e72c9e3ebf108d86024e8e26b6d",
+    "system-analyst": "08bf12bf9ece85bc4b93191880c9453cefb32cb68c74f7d76685142a83c2aba3"
+  }
+}

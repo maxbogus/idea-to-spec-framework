@@ -39,6 +39,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "problem_statement": "что и почему болит",
   "success_metric": {"name": "...", "target": "...", "baseline": "..."},
   "constraints": ["ограничение"],

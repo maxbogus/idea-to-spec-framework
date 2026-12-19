@@ -37,6 +37,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "user_flows": [
     {"actor": "...", "steps": ["..."], "mobile_first": true}
   ],

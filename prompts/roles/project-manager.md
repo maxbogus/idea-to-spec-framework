@@ -60,6 +60,7 @@
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
 
   "tasks": [
     {

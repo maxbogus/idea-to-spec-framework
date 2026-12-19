@@ -106,6 +106,7 @@ use cases, функциональные / нефункциональные тр�
 
 ```json
 {
+  "prompt_hash": "<PROMPT_HASH>",
   "use_cases": [
     {
       "id": "UC-1",

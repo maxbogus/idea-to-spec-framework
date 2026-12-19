@@ -188,6 +188,37 @@ dropped_fields:
     field: assumptions
     reason: допущения SA помечаются в артефактах ролей; отдельного файла нет
 
+  - role: orchestrator
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: product-manager
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: business-analyst
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: system-analyst
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: architect
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: designer
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: project-manager
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: gate-reviewer
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: critic
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+  - role: fact-check
+    field: prompt_hash
+    reason: служебное поле целостности промпта — сверяется между ролями, не ведёт в артефакт
+
 artifacts:
   # ------------------------------------------------------- бриф (вход, долг D1)
   # `brief.md` создаёт `scaffold-run.sh` из `brief-template.md`; объявление в
