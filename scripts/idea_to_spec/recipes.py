@@ -64,8 +64,9 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     "acceptance_criteria": ("acceptance_criteria",),
     # ADR — из `adr` Architect.
     "adr": ("adr",),
-    # Раздел «Данные и безопасность» — из `data` System Analyst.
-    "data_section": ("data",),
+    # Раздел «Данные и безопасность» — из `data` System Analyst (+ residency/
+    # retention/encryption, если роль их дала).
+    "data_section": ("data", "data_residency", "data_retention", "data_encryption"),
     # Интеграции (§5 spec.md) — из `integrations` System Analyst и Architect.
     "integrations": ("integrations",),
     # Архитектура (§9 spec.md): C4-компоненты и DFD — из `components` Architect.
@@ -86,6 +87,19 @@ RECIPE_FIELDS: dict[str, tuple[str, ...]] = {
     # AS-IS / TO-BE — из одноимённых полей Business Analyst.
     "as_is": ("as_is",),
     "to_be": ("to_be",),
+    # Персоны и контур в business-requirements.md (BA-03): BA-gate ищет их
+    # там, а не только в personas.md/brief.md.
+    "business_personas": ("personas",),
+    "business_contour": ("contour",),
+    # --- рецепты валидации (subagents) ---
+    # Ответ fact-check → разделы «Итог»/«Находки» validation-report.md.
+    "validation_fact_check": ("outputs",),
+    # Ответ requirements-critic → «Противоречия»/«Что исправить в спеке».
+    "validation_critic": ("findings",),
+    # Находки fact-check → таблица hallucination-log.md.
+    "hallucination": ("outputs",),
+    # Privacy & Compliance Impact — из `scope.privacy_impact` Business Analyst.
+    "privacy_impact": ("scope",),
 }
 
 #: Рецепты, которые читают ответы НЕСКОЛЬКИХ ролей: рецепт → список пар
@@ -142,6 +156,12 @@ IMPLEMENTED_RECIPES: frozenset[str] = frozenset(
         "brief_contour",
         "as_is",
         "to_be",
+        "business_personas",
+        "business_contour",
+        "validation_fact_check",
+        "validation_critic",
+        "hallucination",
+        "privacy_impact",
     }
 )
 

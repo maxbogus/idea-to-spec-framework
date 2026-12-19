@@ -310,6 +310,127 @@ def test_existing_file_is_not_overwritten(tmp_path: Path) -> None:
     assert "своё" in (tmp_path / "personas.md").read_text(encoding="utf-8")
 
 
+def test_overwrite_accumulates_answers_across_stages(tmp_path: Path) -> None:
+    """`write_run(..., overwrite=True)` обновляет артефакты при накоплении ответов.
+
+    `run_pipeline` вызывает `write_run` после каждого этапа с частичным
+    `answers`. На `intake` есть только orchestrator → секционные артефакты
+    (`brief.md`, `business-requirements.md`) получают заглушки «нет данных».
+    На `business` приходят ответы PM/BA. Без `overwrite=True` файл уже
+    отличается от шаблона и `_write_artifact` его не перезаписывает —
+    реальные данные ролей теряются (наблюдалось в прогоне auto-007).
+    """
+
+    intake = {"orchestrator": {"mode": "auto", "stage": "intake"}}
+    write_run(tmp_path, intake, overwrite=True)
+
+    answers = _answers()
+    write_run(tmp_path, answers, overwrite=True)
+
+    brief = (tmp_path / "brief.md").read_text(encoding="utf-8")
+    business = (tmp_path / "business-requirements.md").read_text(encoding="utf-8")
+
+    assert "Пользователю нужно быстро" in brief  # problem_statement (PM)
+    assert "B2C" in brief  # contour (BA)
+    assert "заметки в мессенджере" in business  # as_is (BA)
+    assert "приложение с синхронизацией" in business  # to_be (BA)
+
+
+def test_business_requirements_personas_and_contour_are_filled(tmp_path: Path) -> None:
+    """BA-03: «Персоны» и «Контур» в business-requirements.md — из ответа BA."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "business-requirements.md").read_text(encoding="utf-8")
+
+    assert "P-1 «Студент»" in text
+    assert "B2C" in text
+    assert "B2C / B2B / B2G, география, локализация, платежи." not in text
+
+
+def test_jtbd_links_to_success_metric(tmp_path: Path) -> None:
+    """BA-05: jtbd.md выводит связь JTBD с метрикой успеха (`success_metric`)."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "jtbd.md").read_text(encoding="utf-8")
+
+    assert "Связь с метрикой успеха" in text
+    assert "заметка создаётся за ≤ 30 секунд" in text
+
+
+def test_data_section_uses_residency_retention_encryption(tmp_path: Path) -> None:
+    """§6 spec.md: data residency, срок хранения и шифрование — из ответа SA."""
+    answers = _answers()
+    answers["system-analyst"].update(
+        {
+            "data": ["ПДн: ФИО, e-mail; внутренние: заказы"],
+            "data_residency": "данные хранятся на территории РФ",
+            "data_retention": "ПДн — 12 месяцев после удаления аккаунта",
+            "data_encryption": "TLS 1.2+ при передаче, шифрование при хранении",
+        }
+    )
+    write_run(tmp_path, answers)
+
+    text = (tmp_path / "spec.md").read_text(encoding="utf-8")
+    assert "данные хранятся на территории РФ" in text
+    assert "ПДн — 12 месяцев после удаления аккаунта" in text
+    assert "TLS 1.2+ при передаче, шифрование при хранении" in text
+
+
+def test_validation_report_and_hallucination_log_from_subagents(tmp_path: Path) -> None:
+    """Ответы fact-check и critic пишутся в validation-report.md и hallucination-log.md."""
+    answers = _answers()
+    answers["fact-check"] = {
+        "prompt_hash": "x",
+        "name": "fact-check",
+        "role": "fact-check",
+        "inputs": {"claims": ["Отклик 300 мс"], "source_id": "S-001"},
+        "outputs": {
+            "findings": [
+                {
+                    "claim": "Отклик 300 мс",
+                    "artifact": "NFR-1",
+                    "status": "допущение",
+                    "source": "",
+                    "reason": "Источник не задан",
+                }
+            ]
+        },
+    }
+    answers["critic"] = {
+        "prompt_hash": "x",
+        "findings": [
+            {
+                "where": "FR-1 / NFR-1",
+                "status": "противоречие",
+                "why": "порог 2 и 5 секунд",
+                "fix": "согласовать порог",
+                "severity": "major",
+            }
+        ],
+        "verdict": {"status": "return_to_system", "reason": "противоречие"},
+        "open_questions": [],
+    }
+    write_run(tmp_path, answers)
+
+    report = (tmp_path / "validation-report.md").read_text(encoding="utf-8")
+    assert "Отклик 300 мс" in report
+    assert "FR-1 / NFR-1" in report
+    assert "согласовать порог" in report
+
+    log = (tmp_path / "hallucination-log.md").read_text(encoding="utf-8")
+    assert "Отклик 300 мс" in log
+
+
+def test_business_requirements_privacy_impact_from_ba(tmp_path: Path) -> None:
+    """§«Privacy & Compliance Impact» заполняется из `scope.privacy_impact` BA."""
+    write_run(tmp_path, _answers())
+
+    text = (tmp_path / "business-requirements.md").read_text(encoding="utf-8")
+    assert "GDPR" in text
+    assert "текст заметок пользователя — риск ограничен" in text
+    assert "Обрабатываются ли ПДн? (Да / Нет)" not in text
+
+
 def test_output_is_deterministic(tmp_path: Path) -> None:
     """Два прогона дают одинаковые байты — иначе детерминизм не измерить."""
     first = tmp_path / "first"

@@ -598,13 +598,18 @@ def _apply_data_section(text: str, answer: Mapping[str, Any]) -> str:
     if not isinstance(data, list) or not data:
         return text
 
+    fallback = "не определено — допущение"
+    residency = _cell_text(answer.get("data_residency")) or fallback
+    retention = _cell_text(answer.get("data_retention")) or fallback
+    encryption = _cell_text(answer.get("data_encryption")) or fallback
+
     lines = [
         "## 6. Данные и безопасность",
         "",
         "- **Классификация данных:** " + "; ".join(_cell_text(item) for item in data),
-        "- **Data residency (локализация):** не определено — допущение",
-        "- **Срок хранения и удаление:** не определено — допущение",
-        "- **Шифрование:** не определено — допущение",
+        f"- **Data residency (локализация):** {residency}",
+        f"- **Срок хранения и удаление:** {retention}",
+        f"- **Шифрование:** {encryption}",
         "",
         "### Сущности",
         "",
@@ -897,7 +902,13 @@ def _apply_cjm(text: str, answer: Mapping[str, Any]) -> str:
     return text
 
 
-def _write_spec(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[str]:
+def _write_spec(
+    run_dir: Path,
+    answers: Mapping[str, Any],
+    root: Path,
+    *,
+    overwrite: bool = False,
+) -> list[str]:
     """Собрать спецификацию из ответов System Analyst и Architect.
 
     Args:
@@ -924,7 +935,7 @@ def _write_spec(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[s
                 break
 
     text = _apply_sections(template_text, artifact, answers)
-    if _write_artifact(run_dir / "spec.md", text, template_text):
+    if _write_artifact(run_dir / "spec.md", text, template_text, overwrite=overwrite):
         return ["spec.md"]
     return []
 
@@ -1055,6 +1066,171 @@ def _apply_brief_contour(text: str, answer: Mapping[str, Any]) -> str:
     return _apply_flat_section(text, "Контур", answer.get("contour"))
 
 
+def _apply_business_personas(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §Персоны business-requirements.md из `personas` BA (BA-03).
+
+    Базовая таблица персон живёт в `personas.md`, но BA-gate ищет персон и в
+    `business-requirements.md` — без этого раздела пункт BA-03 падал на
+    шаблоне.
+    """
+
+    personas = answer.get("personas")
+    if not isinstance(personas, list) or not personas:
+        return text
+    lines = ["## Персоны", "", "| Персона | Роль | Контекст |", "|---|---|---|"]
+    for entry in personas:
+        if not isinstance(entry, Mapping):
+            continue
+        persona = _format_id_name(entry)
+        if not persona:
+            continue
+        role = _cell_text(entry.get("role"))
+        context = _cell_text(entry.get("context"))
+        lines.append(f"| {persona} | {role} | {context} |")
+    lines.append("")
+    pattern = re.compile(r"## Персоны.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
+def _apply_business_contour(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §Контур business-requirements.md из `contour` BA (BA-03)."""
+
+    return _apply_flat_section(text, "Контур", answer.get("contour"))
+
+
+def _apply_validation_fact_check(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §«Итог» и §«Находки» validation-report.md из ответа fact-check."""
+
+    outputs = answer.get("outputs")
+    findings = outputs.get("findings") if isinstance(outputs, Mapping) else None
+    if not isinstance(findings, list):
+        return text
+    entries = [
+        entry
+        for entry in findings
+        if isinstance(entry, Mapping) and _cell_text(entry.get("claim"))
+    ]
+    if not entries:
+        return text
+
+    counts = {"подтверждено": 0, "допущение": 0, "нет данных": 0}
+    lines = [
+        "## Находки",
+        "",
+        "| # | Утверждение | Статус | Причина | Где в спеке |",
+        "|---|---|---|---|---|",
+    ]
+    for index, entry in enumerate(entries, 1):
+        status = _cell_text(entry.get("status"))
+        reason = _cell_text(entry.get("reason")) or _cell_text(entry.get("source"))
+        lines.append(
+            f"| {index} | {_cell_text(entry.get('claim'))} | {status} "
+            f"| {reason} | {_cell_text(entry.get('artifact'))} |"
+        )
+        key = status.lower()
+        if key in counts:
+            counts[key] += 1
+    lines.append("")
+
+    pattern = re.compile(r"## Находки.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    text = pattern.sub("\n".join(lines), text, count=1)
+
+    summary = {
+        "Всего утверждений": len(entries),
+        "Подтверждено": counts["подтверждено"],
+        "Допущения": counts["допущение"],
+        "Нет данных": counts["нет данных"],
+    }
+    for label, value in summary.items():
+        text = re.sub(rf"- {re.escape(label)}:[^\n]*", f"- {label}: {value}", text)
+    return text
+
+
+def _apply_validation_critic(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §«Противоречия» и §«Что исправить в спеке» из ответа critic."""
+
+    findings = answer.get("findings")
+    if not isinstance(findings, list):
+        return text
+    entries = [entry for entry in findings if isinstance(entry, Mapping)]
+
+    contradictions = [
+        entry
+        for entry in entries
+        if str(entry.get("status") or "").strip().lower() == "противоречие"
+    ]
+    if contradictions:
+        lines = [
+            "## Противоречия",
+            "",
+            "| Что с чем | Ось (направление / величина) | Решение |",
+            "|---|---|---|",
+        ]
+        for entry in contradictions:
+            lines.append(
+                f"| {_cell_text(entry.get('where'))} | {_cell_text(entry.get('why'))} "
+                f"| {_cell_text(entry.get('fix'))} |"
+            )
+        lines.append("")
+        body = "\n".join(lines)
+    else:
+        body = "## Противоречия\n\nПротиворечий не найдено.\n"
+
+    pattern = re.compile(r"## Противоречия.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is not None:
+        text = pattern.sub(body, text, count=1)
+
+    fixes = [
+        f"- [ ] {_cell_text(entry.get('where'))}: {_cell_text(entry.get('fix'))}"
+        for entry in entries
+        if _cell_text(entry.get("fix"))
+    ]
+    if fixes:
+        fixes_body = "## Что исправить в спеке\n\n" + "\n".join(fixes) + "\n"
+        fix_pattern = re.compile(r"## Что исправить в спеке.*?(?=\n## |\Z)", re.S)
+        if fix_pattern.search(text) is not None:
+            text = fix_pattern.sub(fixes_body, text, count=1)
+    return text
+
+
+def _apply_privacy_impact(text: str, answer: Mapping[str, Any]) -> str:
+    """Заполнить §«Privacy & Compliance Impact» из `scope.privacy_impact` BA."""
+
+    scope = answer.get("scope")
+    impact = scope.get("privacy_impact") if isinstance(scope, Mapping) else None
+    if not isinstance(impact, Mapping) or not impact:
+        return text
+    personal = _cell_text(impact.get("personal_data")) or "не определено"
+    triggers = impact.get("regulatory_triggers")
+    trigger_list = (
+        [_cell_text(item) for item in triggers if _cell_text(item)]
+        if isinstance(triggers, list)
+        else []
+    )
+    dpia = _cell_text(impact.get("dpia_required")) or "не определено"
+    dpia_reason = _cell_text(impact.get("dpia_reason"))
+    dpia_line = f"- **Требуется ли DPIA / оценка воздействия:** {dpia}"
+    if dpia_reason:
+        dpia_line += f" — {dpia_reason}"
+    lines = [
+        "## Privacy & Compliance Impact",
+        "",
+        f"- **Обрабатываются ли ПДн:** {personal}",
+        "- **Триггеры регуляторики:** " + (", ".join(trigger_list) or "не применимо"),
+        dpia_line,
+        "- **Data residency:** см. `spec.md §6`",
+        "",
+    ]
+    pattern = re.compile(r"## Privacy & Compliance Impact.*?(?=\n## |\Z)", re.S)
+    if pattern.search(text) is None:
+        return text
+    return pattern.sub("\n".join(lines), text, count=1)
+
+
 def _apply_sections(
     text: str,
     artifact: Mapping[str, Any],
@@ -1110,6 +1286,16 @@ def _apply_sections(
             text = _apply_flat_section(text, "AS-IS", answer.get("as_is"))
         elif recipe == "to_be":
             text = _apply_flat_section(text, "TO-BE", answer.get("to_be"))
+        elif recipe == "business_personas":
+            text = _apply_business_personas(text, answer)
+        elif recipe == "business_contour":
+            text = _apply_business_contour(text, answer)
+        elif recipe == "validation_fact_check":
+            text = _apply_validation_fact_check(text, answer)
+        elif recipe == "validation_critic":
+            text = _apply_validation_critic(text, answer)
+        elif recipe == "privacy_impact":
+            text = _apply_privacy_impact(text, answer)
     return text
 
 
@@ -1193,7 +1379,13 @@ def _question_rows(answers: Mapping[str, Any]) -> list[dict[str, str]]:
     return rows
 
 
-def _write_questions(run_dir: Path, answers: Mapping[str, Any], root: Path) -> list[str]:
+def _write_questions(
+    run_dir: Path,
+    answers: Mapping[str, Any],
+    root: Path,
+    *,
+    overwrite: bool = False,
+) -> list[str]:
     """Собрать реестр вопросов — производный артефакт.
 
     Реестр между этапами: его ведёт не одна роль, а сборщик — он видит
@@ -1240,7 +1432,7 @@ def _write_questions(run_dir: Path, answers: Mapping[str, Any], root: Path) -> l
 
     table = _render_table(columns, [_question_row_cells(row, columns) for row in rows])
     text = _replace_table(template_text, anchor, table)
-    if _write_artifact(run_dir / "open-questions.md", text, template_text):
+    if _write_artifact(run_dir / "open-questions.md", text, template_text, overwrite=overwrite):
         return ["open-questions.md"]
     return []
 
@@ -1271,6 +1463,8 @@ def _write_matrix(
     run_dir: Path,
     answers: Mapping[str, Any],
     root: Path,
+    *,
+    overwrite: bool = False,
 ) -> list[str]:
     """Собрать матрицу трассировки — производный артефакт.
 
@@ -1320,7 +1514,7 @@ def _write_matrix(
     template_text = template_path.read_text(encoding="utf-8")
     table = _render_table(columns, rows)
     text = _replace_table(template_text, anchor, table)
-    if _write_artifact(run_dir / "traceability-matrix.md", text, template_text):
+    if _write_artifact(run_dir / "traceability-matrix.md", text, template_text, overwrite=overwrite):
         return ["traceability-matrix.md"]
     return []
 
@@ -1360,6 +1554,8 @@ def _write_kanban(
     run_dir: Path,
     answers: Mapping[str, Any],
     root: Path,
+    *,
+    overwrite: bool = False,
 ) -> list[str]:
     """Собрать Kanban-доску — производный артефакт из статусов задач.
 
@@ -1412,29 +1608,127 @@ def _write_kanban(
     row = [grouped.get(name, "") for name in columns]
     table = _render_table(columns, [row])
     text = _replace_table(template_text, anchor, table)
-    if _write_artifact(run_dir / "kanban-board.md", text, template_text):
+    if _write_artifact(run_dir / "kanban-board.md", text, template_text, overwrite=overwrite):
         return ["kanban-board.md"]
     return []
 
 
-def _write_artifact(path: Path, text: str, template_text: str) -> bool:
-    """Записать артефакт, если он ещё не заполнен.
+def _replace_first_table(text: str, table: str) -> str:
+    """Заменить первую таблицу файла (заголовок-раздел ей не нужен).
+
+    Args:
+        text: Текст шаблона.
+        table: Новая таблица.
+
+    Returns:
+        Текст с заменённой таблицей.
+    """
+
+    lines = text.splitlines()
+    first = -1
+    last = -1
+    for index, line in enumerate(lines):
+        if line.strip().startswith("|"):
+            if first < 0:
+                first = index
+            last = index
+        elif first >= 0:
+            break
+    if first < 0:
+        return text
+    return "\n".join(lines[:first] + table.splitlines() + lines[last + 1 :])
+
+
+def _write_hallucination_log(
+    run_dir: Path,
+    answers: Mapping[str, Any],
+    root: Path,
+    *,
+    overwrite: bool = False,
+) -> list[str]:
+    """Собрать `hallucination-log.md` из находок fact-check.
+
+    В журнал идут утверждения, которые fact-check понизил (допущение / нет
+    данных) — «додуманное» и не подтверждённое источником.
+
+    Args:
+        run_dir: Каталог прогона.
+        answers: Ответы ролей.
+        root: Корень репозитория (шаблон).
+        overwrite: Писать поверх заполненного артефакта (машинный прогон).
+
+    Returns:
+        Список написанных файлов.
+    """
+
+    answer = _role_answer(answers, "fact-check")
+    outputs = answer.get("outputs")
+    findings = outputs.get("findings") if isinstance(outputs, Mapping) else None
+    if not isinstance(findings, list):
+        return []
+    lowered = [
+        entry
+        for entry in findings
+        if isinstance(entry, Mapping)
+        and _cell_text(entry.get("claim"))
+        and str(entry.get("status") or "").strip().lower() != "подтверждено"
+    ]
+    if not lowered:
+        return []
+
+    template_path = root / TEMPLATES_DIR / "hallucination-log.md"
+    if not template_path.is_file():
+        return []
+    template_text = template_path.read_text(encoding="utf-8")
+
+    rows = [
+        "| # | Утверждение ИИ | Тип | Что не так | Источник / опровержение |",
+        "|---|---|---|---|---|",
+    ]
+    for index, entry in enumerate(lowered, 1):
+        source = _cell_text(entry.get("source")) or _cell_text(entry.get("artifact"))
+        rows.append(
+            f"| {index} | {_cell_text(entry.get('claim'))} "
+            f"| {_cell_text(entry.get('status'))} "
+            f"| {_cell_text(entry.get('reason'))} | {source} |"
+        )
+    text = _replace_first_table(template_text, "\n".join(rows))
+    text = re.sub(r"- Всего находок:[^\n]*", f"- Всего находок: {len(lowered)}", text)
+    if _write_artifact(run_dir / "hallucination-log.md", text, template_text, overwrite=overwrite):
+        return ["hallucination-log.md"]
+    return []
+
+
+def _write_artifact(
+    path: Path,
+    text: str,
+    template_text: str,
+    *,
+    overwrite: bool = False,
+) -> bool:
+    """Записать артефакт, если он ещё не заполнен (или разрешена перезапись).
 
     Файл считается незаполненным, если его содержимое совпадает с шаблоном:
     каркас (`scaffold-run.sh`) разворачивает шаблоны, и сборщик заполняет их
     поверх. Заполненный артефакт — не трогаем: история прогона не
     переписывается (то же правило, что в scaffold для манифеста источников).
 
+    `overwrite=True` нужен машинному прогону (`run_pipeline`): он зовёт
+    `write_run` после каждого этапа с накопленными `answers`, поэтому артефакт,
+    записанный на раннем этапе (например, `brief.md` с «нет данных» на
+    `intake`), должен обновиться, когда ответят роли-владельцы.
+
     Args:
         path: Путь файла.
         text: Новое содержимое.
         template_text: Содержимое шаблона (эталон «незаполненности»).
+        overwrite: Писать поверх заполненного артефакта (машинный прогон).
 
     Returns:
         True, если файл записан; False, если его не трогали.
     """
 
-    if path.exists():
+    if path.exists() and not overwrite:
         current = path.read_text(encoding="utf-8")
         if current != template_text:
             return False
@@ -1637,6 +1931,8 @@ def write_run(
     answers: Mapping[str, Any],
     root: Path = REPO_ROOT,
     gate_verdicts: Sequence[Mapping[str, Any]] | None = None,
+    *,
+    overwrite: bool = False,
 ) -> list[str]:
     """Разложить ответы ролей по файлам прогона.
 
@@ -1646,6 +1942,10 @@ def write_run(
         root: Корень репозитория (шаблоны и контракт).
         gate_verdicts: Вердикты гейтов в порядке вызовов (E2E-GATES-0.6); из
             них собирается раздел «Гейты» в validation-report.md и run-report.md.
+        overwrite: Писать поверх уже заполненных артефактов. Машинный прогон
+            (`run_pipeline`) зовёт `write_run` после каждого этапа с накопленными
+            ответами, поэтому артефакт, записанный на раннем этапе, должен
+            обновиться, когда ответят роли-владельцы.
 
     Returns:
         Список написанных файлов (пустой, если ничего не записано).
@@ -1675,20 +1975,32 @@ def write_run(
             if not source:
                 continue
             payload = json.dumps(source, ensure_ascii=False, indent=2) + "\n"
-            if _write_artifact(target, payload, template_text):
+            if _write_artifact(target, payload, template_text, overwrite=overwrite):
                 written.append(file_name)
             continue
 
         if artifact.get("derived") or artifact.get("recipe"):
             recipe = str(artifact.get("recipe") or "")
             if recipe == "matrix":
-                written.extend(_write_matrix(run_dir, answers, root))
+                written.extend(_write_matrix(run_dir, answers, root, overwrite=overwrite))
             elif recipe == "spec":
-                written.extend(_write_spec(run_dir, answers, root))
+                written.extend(_write_spec(run_dir, answers, root, overwrite=overwrite))
             elif recipe == "questions":
-                written.extend(_write_questions(run_dir, answers, root))
+                written.extend(_write_questions(run_dir, answers, root, overwrite=overwrite))
             elif recipe == "kanban":
-                written.extend(_write_kanban(run_dir, answers, root))
+                written.extend(_write_kanban(run_dir, answers, root, overwrite=overwrite))
+            elif recipe == "hallucination":
+                written.extend(
+                    _write_hallucination_log(run_dir, answers, root, overwrite=overwrite)
+                )
+            elif artifact.get("sections"):
+                # Производный артефакт с секциями (validation-report.md: «Итог»/
+                # «Находки» от fact-check, «Противоречия» от critic).
+                text = _apply_sections(template_text, artifact, answers)
+                if text != template_text and _write_artifact(
+                    target, text, template_text, overwrite=overwrite
+                ):
+                    written.append(file_name)
             continue
 
         role = str(artifact.get("role") or "")
@@ -1700,7 +2012,7 @@ def write_run(
             # единственный носитель, таблицы у него нет.
             if artifact.get("sections"):
                 text = _apply_sections(template_text, artifact, answers)
-                if _write_artifact(target, text, template_text):
+                if _write_artifact(target, text, template_text, overwrite=overwrite):
                     written.append(file_name)
             continue
         columns = artifact.get("columns")
@@ -1723,7 +2035,7 @@ def write_run(
             table,
         )
         text = _apply_sections(text, artifact, answers)
-        if _write_artifact(target, text, template_text):
+        if _write_artifact(target, text, template_text, overwrite=overwrite):
             written.append(file_name)
     if gate_verdicts:
         written.extend(write_gate_sections(run_dir, gate_verdicts, root))

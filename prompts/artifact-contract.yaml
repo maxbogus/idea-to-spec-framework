@@ -116,9 +116,6 @@ dropped_fields:
     field: assumptions
     reason: допущения BA помечаются в артефактах ролей; отдельного файла нет
   - role: critic
-    field: findings
-    reason: находки критика — раздел validation-report.md «Находки» (E2E-GATES-0.8)
-  - role: critic
     field: verdict
     reason: вердикт критика — раздел validation-report.md «Итог» (E2E-GATES-0.8)
   - role: fact-check
@@ -127,9 +124,6 @@ dropped_fields:
   - role: fact-check
     field: name
     reason: имя субагента — служебное поле вызова, не артефакт
-  - role: fact-check
-    field: outputs
-    reason: выход субагента — пишется в hallucination-log.md (E2E-GATES-0.8)
   - role: fact-check
     field: role
     reason: роль субагента — служебное поле вызова, не артефакт
@@ -268,6 +262,7 @@ artifacts:
       Хочу (мотивация): want
       Чтобы (результат): so_that
       "Тип: функц. / эмоц. / соц.": kind
+      "Связь с метрикой успеха": success_metric
 
   # ------------------------------------------------------- бизнес-требования
   - file: business-requirements.md
@@ -284,6 +279,12 @@ artifacts:
       - recipe: as_is
         role: business-analyst
       - recipe: to_be
+        role: business-analyst
+      - recipe: business_personas
+        role: business-analyst
+      - recipe: business_contour
+        role: business-analyst
+      - recipe: privacy_impact
         role: business-analyst
     columns:
       ID: id
@@ -485,9 +486,18 @@ artifacts:
     # JSON-блок читает check_run, таблица — производная тех же вердиктов.
     recipe: gates
     anchor: "Гейты"
+    # Разделы «Итог»/«Находки» — из fact-check, «Противоречия»/«Что исправить
+    # в спеке» — из requirements-critic (ответы субагентов пишет сборщик).
+    sections:
+      - recipe: validation_fact_check
+        role: fact-check
+      - recipe: validation_critic
+        role: critic
   - file: hallucination-log.md
     template: hallucination-log.md
     producer: subagent
+    role: fact-check
+    recipe: hallucination
   - file: run-report.md
     template: run-report.md
     producer: agent
