@@ -1,241 +1,242 @@
 # idea-to-spec-ai — framework
 
-> Мультиагентный SDD-фреймворк: сырой бизнес-запрос → проверяемая
-> спецификация. Промпты, методы, скилы, шаблоны и машинные гейты, которые
-> превращают «идею» в трассируемый набор артефактов и показывают, где обязан
-> вмешаться человек.
+> Multi-agent SDD framework: raw business request → verifiable
+> specification. Prompts, methods, skills, templates, and machine gates that
+> turn an "idea" into a traceable set of artifacts and show where a human
+> must step in.
 
-## Что внутри
+## What's inside
 
-| Слой | Папка | Что это |
+| Layer | Folder | What it is |
 |---|---|---|
-| Промпты | `prompts/` | роли, правила, стартовый промпт, ledger измерений |
-| Методы | `methods/` | факт/гипотеза/прогноз, варианты, стратегия, decision-keeper |
-| Скилы | `skills/` | каталоги `<name>/SKILL.md` + `registry.yaml` |
-| Субагенты | `subagents/` | fact-check и requirements-critic перед Spec-gate |
-| Шаблоны | `templates/` | артефакты, Mermaid, BPMN, региональные чек-листы |
-| Eval | `eval/` | promptfoo-кейсы, mock-replay, реальный прогон на Ollama |
-| Гейты | `scripts/` | scaffold, render, `check_*`, eval-обвязка |
-| Контракты | `tests/` | pytest-проверки промптов, схем и прогонов |
-| Примеры | `output/` | пять проверенных прогонов (`auto-001/002/003/004`, `chat-001`) |
+| Prompts | `prompts/` | roles, rules, start prompt, measurement ledger |
+| Methods | `methods/` | fact/hypothesis/forecast, variants, strategy, decision-keeper |
+| Skills | `skills/` | `<name>/SKILL.md` catalogs + `registry.yaml` |
+| Subagents | `subagents/` | fact-check and requirements-critic before the Spec-gate |
+| Templates | `templates/` | artifacts, Mermaid, BPMN, regional checklists |
+| Eval | `eval/` | promptfoo cases, mock replay, real run on Ollama |
+| Gates | `scripts/` | scaffold, render, `check_*`, eval wiring |
+| Contracts | `tests/` | pytest checks for prompts, schemas, and runs |
+| Examples | `output/` | ten reference runs (`auto-001`…`auto-007`, `chat-001`, `chat-002`, `sdd-001`) |
 
-Источник правды по ролям и артефактам — `handout-index.md`. Архитектура
-пайплайна — `architecture.md`. Региональные нормы — `standards-mapping.md`.
+The source of truth for roles and artifacts is `handout-index.md`. Pipeline
+architecture is `architecture.md`. Regional standards are `standards-mapping.md`.
 
-## Требования
+## Requirements
 
-| Инструмент | Версия | Зачем |
+| Tool | Version | Why |
 |---|---|---|
-| `node` | 18+ | mermaid-cli и promptfoo |
-| `mmdc` | **>= 12.0.0** | нативные use case-диаграммы (`usecase-beta`) |
-| `make` | **GNU make** | команды (на macOS — `brew install make`, затем `gmake`) |
-| `bash` | 3.2+ | скрипты гейтов |
-| Python | 3.11+ | `check_run`, eval-обвязка; запуск — через `uv run python` |
-| `uv` | >= 0.5 | окружение гейтов и eval; единственная runtime-зависимость — `pyyaml` |
+| `node` | 18+ | mermaid-cli and promptfoo |
+| `mmdc` | **>= 12.0.0** | native use case diagrams (`usecase-beta`) |
+| `make` | **GNU make** | commands (on macOS — `brew install make`, then `gmake`) |
+| `bash` | 3.2+ | gate scripts |
+| Python | 3.11+ | `check_run`, eval wiring; run via `uv run python` |
+| `uv` | >= 0.5 | gate and eval environment; the only runtime dependency is `pyyaml` |
 | `npm` | 18+ | promptfoo (`make eval-setup`) |
-| `git` | любая | `check-runs` — список прогонов |
-| Ollama + `qwen3:8b` | — | реальный прогон `make eval` |
+| `git` | any | `check-runs` — the list of runs |
+| Ollama + `qwen3:8b` | — | real run via `make eval` |
 
-Проверка: `make setup` (на macOS — `gmake setup`).
+Check: `make setup` (on macOS — `gmake setup`).
 
-## Платформы
+## Platforms
 
-| Платформа | Статус | Как запускать |
+| Platform | Status | How to run |
 |---|---|---|
-| Linux | полная поддержка | `make <target>` |
-| macOS | поддержка, нужен GNU make | `brew install make`, затем `gmake <target>` |
-| Windows | WSL2 (рекомендуется) или Git for Windows | `PYTHON=python`, POSIX-shell |
+| Linux | full support | `make <target>` |
+| macOS | supported, GNU make required | `brew install make`, then `gmake <target>` |
+| Windows | WSL2 (recommended) or Git for Windows | `PYTHON=python`, POSIX shell |
 
-Нативный cmd/PowerShell не поддерживается: `Makefile` требует `/bin/bash`.
-Подробности и обходные пути — `docs/platforms.md`.
+Native cmd/PowerShell is not supported: the `Makefile` requires `/bin/bash`.
+Details and workarounds — `docs/platforms.md`.
 
-## Быстрый старт
+## Quick start
 
-1. `make setup` — проверить окружение.
-2. Открыть `prompts/start.md`, вставить сырую идею и выбрать режим
+1. `make setup` — check the environment.
+2. Open `prompts/start.md`, paste the raw idea, and pick a mode
    (`auto` / `chat` / `hybrid`).
-3. `make scaffold RUN=demo-001` — развернуть каркас в `output/demo-001/`.
-   Каталог прогонов задаётся `OUT_ROOT` (по умолчанию `output`); он же
-   используется `render`, `check-run`, `check-runs`, `analytics` и
-   `clean-run`. Абсолютный путь удобен, когда фреймворк лежит подкаталогом
-   проекта и артефакты должны остаться в проекте:
+3. `make scaffold RUN=demo-001` — lay out the run skeleton in `output/demo-001/`.
+   The runs directory is set by `OUT_ROOT` (default `output`); it is also
+   used by `render`, `check-run`, `check-runs`, `analytics`, and
+   `clean-run`. An absolute path is handy when the framework lives in a
+   subfolder of a project and the artifacts should stay in the project:
    `make scaffold RUN=demo-001 OUT_ROOT=/path/to/project/specs`.
-4. Заполнить артефакты по ролям, пройти гейты BA → SA → fact-check →
+4. Fill in the artifacts by role and pass the gates BA → SA → fact-check →
    requirements-critic → Spec-gate.
-5. `make check-run RUN=demo-001` — проверить согласованность прогона.
+5. `make check-run RUN=demo-001` — verify the run's consistency.
 
-## Подключение
+## Connecting
 
-Фреймворк подключается по пути: корень + точка входа `prompts/start.md`.
-Скилы не копируются; агент читает их по относительным путям.
+The framework is connected by path: root + the `prompts/start.md` entry point.
+Skills are not copied; the agent reads them by relative paths.
 
 ```bash
 uv run idea-to-spec-framework connect --framework .
 ```
 
-Три режима (локальный путь, зависимость, агент в проекте), контракт и
-проверка — `docs/connect.md`.
+Three modes (local path, dependency, agent in a project), the contract, and
+verification — `docs/connect.md`.
 
-## Использование как зависимости
+## Using as a dependency
 
-Пакет поставляет содержимое фреймворка и разворачивает его в каталог
-потребителя (например, в материалы воркшопа):
+The package ships the framework content and unpacks it into the consumer's
+directory (e.g. workshop materials):
 
 ```bash
-uv add "idea-to-spec-framework @ git+https://github.com/maxbogus/idea-to-spec-framework.git@v0.3.1"
-uv run idea-to-spec-framework export --dest framework   # развернуть
-uv run idea-to-spec-framework verify --dest framework   # сверить с манифестом
+uv add "idea-to-spec-framework @ git+https://github.com/maxbogus/idea-to-spec-framework.git@v0.4.1"
+uv run idea-to-spec-framework export --dest framework   # unpack
+uv run idea-to-spec-framework verify --dest framework   # check against the manifest
 ```
 
-`export` копирует `prompts/`, `methods/`, `skills/`, `subagents/`,
-`templates/`, `eval/`, `output/`, `docs/`, `scripts/`, `tests/`, корневые
-документы, `LICENSE` и lock-файлы (`uv.lock`, `package-lock.json`), поэтому
-у потребителя установка воспроизводима. `.github/` не копируется. В целевом
-каталоге остаётся `.export-manifest.json` (версия и sha256 каждого файла) —
-по нему `verify` находит ручные правки и удаления. Повторный экспорт поверх
-прежнего требует `--force` и никогда не удаляет каталог, созданный не
-экспортом.
+`export` copies `prompts/`, `methods/`, `skills/`, `subagents/`,
+`templates/`, `eval/`, `output/`, `docs/`, `scripts/`, `tests/`, the root
+documents, `LICENSE`, and the lock files (`uv.lock`, `package-lock.json`), so
+that the install is reproducible for the consumer. `.github/` is not copied. In
+the target directory a `.export-manifest.json` remains (version and sha256 of
+each file) — `verify` uses it to detect manual edits and deletions. Re-exporting
+over an existing one requires `--force` and never deletes a directory that was
+not created by export.
 
-Контент попадает в пакет при сборке (`force-include` в `pyproject.toml`),
-поэтому в репозитории вторых копий нет.
+Content ends up in the package at build time (`force-include` in `pyproject.toml`),
+so there are no second copies in the repository.
 
-В колесо попадает то же содержимое, что разворачивает `export` (`_itsf/`), —
-включая `output/` с эталонными прогонами: около 8 МБ при лимите PyPI 100 МБ
-на файл. В sdist `plan/` и `.github/` не попадают: это внутренняя кухня, и
-экспорт их тоже не копирует.
+The wheel contains the same content that `export` unpacks (`_itsf/`) —
+including `output/` with the reference runs: ~7 MB against the PyPI limit of
+100 MB per file. `plan/` and `.github/` do not go into the sdist: they are
+internal workings, and export does not copy them either.
 
-Единственная runtime-зависимость — `pyyaml`: контракты, схемы и чек-листы
-описаны в YAML, и `import yaml` живёт в ядре сборки прогона, а не только в
-проверках.
+The only runtime dependency is `pyyaml`: contracts, schemas, and checklists
+are described in YAML, and `import yaml` lives in the run-assembly core, not
+just in the checks.
 
-## Экспорт в TaskHub
+## Export to TaskHub
 
-Прогон раскладывается в контракт TaskHub (`docs/backlog`): один markdown-файл
-на узел, YAML frontmatter с `id/title/type/parent/...`. Требования
-(`BR/FR/NFR/UC`) становятся узлами `type: requirement`, задачи плана —
-`type: task`, WBS — `type: epic`.
+A run is laid out into the TaskHub contract (`docs/backlog`): one markdown file
+per node, YAML frontmatter with `id/title/type/parent/...`. Requirements
+(`BR/FR/NFR/UC`) become nodes of `type: requirement`, plan tasks become
+`type: task`, WBS becomes `type: epic`.
 
 ```bash
-# требования всегда; T-* и WBS — если в каталоге прогона есть plan.json
+# requirements always; T-* and WBS — if plan.json exists in the run directory
 uv run idea-to-spec-framework export-taskhub --run output/auto-001 \
   --dest ../my-project/docs/backlog/itsf-auto-001 --run-id auto-001
 
 make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
 ```
 
-Контракт приёмной стороны — `taskhub.services.backlog_importer`: импорт
-идемпотентен, `depends_on` строит `blocked_by`, `relates_to` — `relates`,
-`parent` — иерархию. Экспорт детерминирован, поэтому повторный прогон не
-создаёт дублей.
+The receiving side's contract is `taskhub.services.backlog_importer`: the import
+is idempotent, `depends_on` builds `blocked_by`, `relates_to` — `relates`,
+`parent` — the hierarchy. Export is deterministic, so a repeated run does not
+create duplicates.
 
-`plan.json` — ответ роли Project Manager, сохранённый в каталог прогона:
-эталон полей — `templates/plan.json`, верхний уровень — `prompts/schemas.yaml`.
-Если в `traceability-matrix.md` есть колонка задачи (`T-*`), `make check-run`
-требует план: задачи матрицы должны быть в плане, а `requirement_refs` —
-ссылаться на существующие требования. Без плана экспортируются только
-требования, и отчёт об этом предупреждает.
+`plan.json` is the Project Manager role's response, saved to the run directory:
+the field reference is `templates/plan.json`, the top level is `prompts/schemas.yaml`.
+If `traceability-matrix.md` has a task column (`T-*`), `make check-run`
+requires the plan: the matrix's tasks must be in the plan, and `requirement_refs`
+must reference existing requirements. Without a plan only requirements are
+exported, and the report warns about it.
 
-Статус покрытия `implemented` или `verified` требует заполненной колонки
-«Коммит / тест»: пустая ячейка или прочерк при таком статусе — проблема
-`make check-run` (P7). У `draft` и `approved` доказательства ещё нет, и это
-норма — план не обязан ссылаться на несуществующий коммит.
+A coverage status of `implemented` or `verified` requires a filled-in
+"Commit / test" column: an empty cell or a dash with such a status is a
+`make check-run` problem (P7). For `draft` and `approved` there is no evidence
+yet, and that is fine — the plan is not obliged to reference a commit that
+does not exist.
 
-Сама ссылка проверяется отдельным гейтом, которому нужен репозиторий проекта:
-`make check-links RUN=demo-001 REPO=<project>` резолвит sha через
-`git cat-file` и пути через файловую систему. Гейт report-only (`STRICT=1` —
-код 1) и печатает `skipped` без `REPO`: спека может быть экспортирована без
-репозитория, а shallow clone не знает старых коммитов.
+The reference itself is checked by a separate gate that needs the project's
+repository: `make check-links RUN=demo-001 REPO=<project>` resolves the sha via
+`git cat-file` and the paths via the filesystem. The gate is report-only
+(`STRICT=1` — exit code 1) and prints `skipped` without `REPO`: a spec may be
+exported without a repository, and a shallow clone does not know old commits.
 
-Смена прогона объявляется экспортом: `--supersedes <old-run>` записывает
-`meta.supersedes` в каждый узел, и импортёр TaskHub архивирует старый прогон
-целиком — требования и задачи (узлы остаются в истории, но уходят из очереди
-работы). Без декларации экспорт предупреждает, что каталог уже содержит другой
-прогон: иначе бэклог растёт на комплект требований за каждый прогон.
+A run change is declared by export: `--supersedes <old-run>` writes
+`meta.supersedes` into every node, and the TaskHub importer archives the old run
+entirely — requirements and tasks (nodes stay in history but leave the work
+queue). Without the declaration, export warns that the directory already contains
+another run: otherwise the backlog grows by a set of requirements per run.
 
-## Команды
+## Commands
 
 ```bash
 make setup                 # preflight: node, mmdc >= 12, make, mermaid-config
-make scaffold RUN=demo-001 # каркас прогона (базовый набор диаграмм)
+make scaffold RUN=demo-001 # run skeleton (base diagram set)
 make scaffold-full RUN=demo-001
 make render RUN=demo-001   # .mmd -> .png
 make render-all
-make check                 # полный гейт фреймворка
-make check-public          # публикуемость: пути, секреты, внешние зависимости
-make skills-index          # перегенерировать skills/INDEX.md
+make check                 # full framework gate
+make check-public          # publishability: paths, secrets, external dependencies
+make skills-index          # regenerate skills/INDEX.md
 make check-run RUN=demo-001
-make check-runs            # все прогоны, отслеживаемые git
-make check-dor RUN=demo-001 # полнота набора диаграмм (STRICT=1 — fail)
-make check-links RUN=demo-001 REPO=<project>  # ссылки «Коммит / тест» → git и файлы
-make check-schemas         # схемы ответов ролей: prompts/schemas.yaml ↔ промпты ↔ eval
-make check-artifact-contract # контракт артефактов: колонки шаблонов ↔ ответы ролей
+make check-runs            # all git-tracked runs
+make check-dor RUN=demo-001 # diagram set completeness (STRICT=1 — fail)
+make check-links RUN=demo-001 REPO=<project>  # "Commit / test" links → git and files
+make check-schemas         # role response schemas: prompts/schemas.yaml ↔ prompts ↔ eval
+make check-artifact-contract # artifact contract: template columns ↔ role responses
 make analytics RUN=demo-001
-make pdf RUN=demo-001      # все .md и .png прогона в один PDF (pandoc + headless Chrome)
+make pdf RUN=demo-001      # all .md and .png of a run into one PDF (pandoc + headless Chrome)
 make list-runs
-make start                 # показать prompts/start.md
+make start                 # show prompts/start.md
 make eval-setup            # uv sync + npm install
-make test-eval             # pytest-контракты без модели
-make e2e                   # сквозной прогон: ответы ролей → артефакты → гейты → экспорт
-make e2e-taskhub           # round-trip с TaskHub (нужен соседний checkout taskhub)
-make eval-mock             # детерминированный replay без LLM
-make eval                  # реальный прогон на qwen3:8b
-make eval JSON_MODE=1      # A/B: Ollama format: "json" (по умолчанию выключено)
+make test-eval             # pytest contracts without a model
+make e2e                   # end-to-end run: role responses → artifacts → gates → export
+make e2e-taskhub           # round-trip with TaskHub (needs a neighboring taskhub checkout)
+make eval-mock             # deterministic replay without an LLM
+make eval                  # real run on qwen3:8b
+make eval JSON_MODE=1      # A/B: Ollama format: "json" (off by default)
 make eval-target FILTER="mode=chat"
 make eval-compare MODELS="qwen3:8b qwen2.5:7b"
 make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
 make lint-py               # ruff + mypy
 ```
 
-## Eval промптов
+## Prompt eval
 
-- Кейсы — `eval/cases/roles.jsonl`: контракт (поля, `must_contain` /
-  `must_not_contain`, дисциплина режима).
-- `make eval-mock` — детерминированный replay, зелёный без LLM. Конфиг
-  генерируется во временный `.eval-config-mock.yaml`: интерпретатор и корень
-  фреймворка подставляются абсолютными путями (Windows, запуск из чужого cwd).
-- `make eval` — реальный прогон; отчёт в `docs/evaluation/`.
-- Провалы модели фиксируются как `xfail(strict=True)`, а не маскируются.
-- Разбор находок — `docs/evaluation/README.md`, `prompts/ledger/`.
+- Cases — `eval/cases/roles.jsonl`: the contract (fields, `must_contain` /
+  `must_not_contain`, mode discipline).
+- `make eval-mock` — deterministic replay, green without an LLM. The config
+  is generated into a temporary `.eval-config-mock.yaml`: the interpreter and the
+  framework root are substituted as absolute paths (Windows, running from a foreign cwd).
+- `make eval` — real run; the report goes to `docs/evaluation/`.
+- Model failures are recorded as `xfail(strict=True)`, not masked.
+- Analysis of findings — `docs/evaluation/README.md`, `prompts/ledger/`.
 
-## Сквозной прогон (e2e)
+## End-to-end run (e2e)
 
-- `make e2e` — ответы ролей (мок-провайдер) → артефакты прогона → гейты →
-  экспорт в бэклог. Без модели и без сети, зелёный в CI.
-- Сборщик артефактов — `scripts/idea_to_spec/artifact_writer.py`; контракт
-  «какой ответ роли в какой файл попадает» — `prompts/artifact-contract.yaml`,
-  сверяется с шаблонами и ответами ролей гейтом `make check-artifact-contract`.
-- Матрица трассировки — производная: её собирает сборщик из требований и
-  плана, а не пишет ни одна роль.
-- `make e2e-taskhub` — round-trip с TaskHub на изолированной БД. Тест
-  скипается, если рядом нет соседнего checkout `taskhub`: пакет публичный и
-  не должен тянуть трекер в зависимости.
+- `make e2e` — role responses (mock provider) → run artifacts → gates →
+  export to the backlog. No model and no network, green in CI.
+- The artifact writer is `scripts/idea_to_spec/artifact_writer.py`; the contract
+  "which role response lands in which file" is `prompts/artifact-contract.yaml`,
+  checked against templates and role responses by the `make check-artifact-contract` gate.
+- The traceability matrix is derived: the writer assembles it from requirements and
+  the plan, and no role writes it.
+- `make e2e-taskhub` — round-trip with TaskHub on an isolated DB. The test
+  is skipped if there is no neighboring `taskhub` checkout: the package is public and
+  must not pull the tracker into dependencies.
 
-## Инварианты
+## Invariants
 
-- **Факт без источника — не факт.** Неподтверждённое помечается как
-  гипотеза или допущение.
-- **Формат ответа роли задаёт только промпт роли.** Общий контекст не
-  содержит имён полей ролей.
-- **Справочники не подключаются к запросу модели** (глоссарий, чек-листы
-  гейтов, гайд оркестратора).
-- **Диаграмма — производная.** Узлы строятся из ID артефактов.
-- **Скил — самодостаточный каталог.** `skills/<name>/SKILL.md` с
-  frontmatter и `references/`; внешних playbook и личной конфигурации
-  агента нет.
-- **Гейты не пропускаются:** BA-gate → SA-gate → fact-check → Spec-gate.
-- **`output/` — проверяемые примеры.** Свежий scaffold содержит
-  placeholder-ID и по определению не проходит `check_run`.
+- **A fact without a source is not a fact.** The unconfirmed is marked as a
+  hypothesis or assumption.
+- **The role's response format is set only by the role's prompt.** The shared context
+  does not contain role field names.
+- **Reference material is not sent along with the model request** (glossary, gate
+  checklists, orchestrator guide).
+- **A diagram is derived.** Nodes are built from artifact IDs.
+- **A skill is a self-contained directory.** `skills/<name>/SKILL.md` with
+  frontmatter and `references/`; there are no external playbooks or the
+  agent's personal configuration.
+- **Gates are not skipped:** BA-gate → SA-gate → fact-check → Spec-gate.
+- **`output/` holds verifiable examples.** A fresh scaffold contains
+  placeholder IDs and by definition does not pass `check_run`.
 
-## Документация
+## Documentation
 
-- `architecture.md` — оркестратор, роли, режимы, артефакты, гейты.
-- `handout-index.md` — роль → метод → скил → артефакт → гейт.
-- `standards-mapping.md` — SDLC/PDLC и нормы США / ЕС / РФ.
-- `docs/HANDOFF.md` — состояние разработки и измеренные находки.
-- `docs/prompt-anatomy.md` — почему промпт даёт такой результат.
-- `docs/skills-rationale.md` — критерий отбора скилов и его границы.
-- `docs/agent-in-sdd-mode.md` — как удержать агента в режиме SDD.
-- `docs/connect.md` — подключение по пути и точке входа.
-- `docs/platforms.md` — Linux / macOS / Windows: требования и ограничения.
-- `docs/visual-artifacts.md` — каталог диаграмм, паки, DoR-профили, reference-only.
-- `docs/openspec-comparison.md` — сравнение с OpenSpec и как совмещать.
+- `architecture.md` — orchestrator, roles, modes, artifacts, gates.
+- `handout-index.md` — role → method → skill → artifact → gate.
+- `standards-mapping.md` — SDLC/PDLC and US / EU / RU standards.
+- `docs/HANDOFF.md` — development state and measured findings.
+- `docs/prompt-anatomy.md` — why the prompt produces this result.
+- `docs/skills-rationale.md` — the skill selection criterion and its boundaries.
+- `docs/agent-in-sdd-mode.md` — how to keep the agent in SDD mode.
+- `docs/connect.md` — connecting by path and entry point.
+- `docs/platforms.md` — Linux / macOS / Windows: requirements and limitations.
+- `docs/visual-artifacts.md` — diagram catalog, packs, DoR profiles, reference-only.
+- `docs/openspec-comparison.md` — comparison with OpenSpec and how to combine them.
