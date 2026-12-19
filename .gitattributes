@@ -14,3 +14,7 @@ Makefile text eol=lf
 *.png binary
 *.jpg binary
 *.jpeg binary
+
+# Источники в sources/raw/ — байт-в-байт: sha256 в manifest.jsonl считается по
+# исходным байтам; нормализация EOL изменила бы файл («как есть, без правок»).
+output/*/sources/raw/* -text
