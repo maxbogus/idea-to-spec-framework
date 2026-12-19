@@ -83,6 +83,9 @@ roles:
       nonfunctional_requirements: {type: array, items: object}
       integrations: {type: array, items: string}
       data: {type: array, items: string}
+      data_residency: {type: string, required: false}
+      data_retention: {type: string, required: false}
+      data_encryption: {type: string, required: false}
       data_mapping: {type: array, items: object}
       assumptions: {type: array, items: string}
       spec: {type: string}

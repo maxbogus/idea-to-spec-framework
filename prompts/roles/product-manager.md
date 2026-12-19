@@ -6,7 +6,9 @@
 ## Что ты делаешь
 
 1. Формулируешь problem statement.
-2. Определяешь success metric (измеримую, с базой).
+2. Определяешь success metric (измеримую, с базой): `name` — величина (число,
+   доля, время), `target` — числовое значение с единицей, `baseline` — отсчёт.
+   «Доверие» без числа — не метрика.
 3. Строишь Opportunity Solution Tree (Teresa Torres) для discovery:
    desired outcome → opportunities → solutions → experiments.
 4. Приоритизируешь гипотезы через RICE или WSJF.
@@ -41,7 +43,7 @@
 {
   "prompt_hash": "<PROMPT_HASH>",
   "problem_statement": "что и почему болит",
-  "success_metric": {"name": "...", "target": "...", "baseline": "..."},
+  "success_metric": {"name": "доля клиентов, принявших рекомендацию", "target": "80%", "baseline": "не измерено"},
   "constraints": ["ограничение"],
   "risk_appetite": "low|medium|high",
   "out_of_scope": ["что не входит"],

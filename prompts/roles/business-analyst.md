@@ -8,8 +8,9 @@
 1. Определяешь персон и контур (B2C / B2B / B2G).
 2. Формулируешь JTBD — работы, которые персона «нанимает» продукт
    выполнить (`templates/jtbd.md`), и связываешь их с персоной.
-3. Связываешь каждое JTBD с измеримой success metric (метрику задаёт
-   Product Manager — см. `methods/strategy-and-verification.md`).
+3. Связываешь каждое JTBD с success metric Product Manager (из `brief.md`,
+   раздел «Цель»): в `jobs_to_be_done[].success_metric` повтори её название
+   и цель, а не выдумывай новую.
 4. Собираешь AS-IS / TO-BE.
 5. Формулируешь бизнес-требования.
 6. Разделяешь scope на **MVP (must-have)** и полный scope по MoSCoW.
@@ -65,7 +66,7 @@
       "want": "...",
       "so_that": "...",
       "kind": "функц.|эмоц.|соц.",
-      "success_metric": "..."
+      "success_metric": "метрика успеха PM: название и цель (напр. «доля клиентов, принявших рекомендацию», 80%)"
     }
   ],
   "as_is": "как устроено сейчас",
