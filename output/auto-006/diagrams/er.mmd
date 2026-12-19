@@ -1,0 +1,53 @@
+erDiagram
+    %% Источник: spec.md §6 (сущности)
+    CLIENT ||--o{ USER : has
+    CLIENT ||--o{ ORDER : owns
+    CLIENT ||--o{ RECOMMENDATION : receives
+    CLIENT ||--o{ DECISION : makes
+    TRAIT_CATALOG ||--o{ TRAIT_REGION_EFFECT : has
+    REGION ||--o{ TRAIT_REGION_EFFECT : evaluates
+    REGION ||--o{ CLIMATE_RISK : has
+    RECOMMENDATION ||--o{ DECISION : preceded_by
+    CLIENT {
+        string tenant_id
+        string name
+    }
+    USER {
+        string id
+        string full_name
+        string email
+    }
+    ORDER {
+        string order_id
+        string trait_id
+        string region_code
+        string status
+    }
+    TRAIT_CATALOG {
+        string trait_id
+        string crop
+        string trait
+        number h2_internal
+        number markers_internal
+    }
+    TRAIT_REGION_EFFECT {
+        string trait_id
+        string region_code
+        number effect
+    }
+    CLIMATE_RISK {
+        string region_code
+        number drought_index
+        number heat_stress
+    }
+    RECOMMENDATION {
+        string id
+        string confidence
+        string rationale
+    }
+    DECISION {
+        string id
+        string author
+        string reason
+        string decided_at
+    }

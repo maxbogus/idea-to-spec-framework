@@ -1,0 +1,26 @@
+C4Deployment
+  title C4 — Deployment: зоны доверия модуля приоритизации
+  Person(p1, "P-1 Руководитель программы", "Пользователь платформы")
+  System_Boundary(zone_client, "client — браузер клиента") {
+    Deployment_Node(dg_client, "Браузер", "Рабочее место") {
+      Container(ui, "Личный кабинет", "Интерфейс модуля", "Browser")
+    }
+  }
+  System_Boundary(zone_app, "app — дата-центр РФ") {
+    Deployment_Node(dg_app, "Платформа", "Контур РФ") {
+      Container(api, "API модуля", "Ранжирование и объяснение", "Kubernetes")
+      ContainerDb(cat, "Каталог достижимости", "Внутренние метрики", "Postgres")
+      ContainerDb(cli, "Клиентское хранилище", "Tenant-scoped данные", "Postgres")
+    }
+  }
+  System_Boundary(zone_ext, "external — внешние источники") {
+    Deployment_Node(dg_ext, "Внешние ряды", "Открытые данные") {
+      Container(ext, "Климат и рынок", "Загрузчик", "SaaS/API")
+    }
+  }
+  Rel(p1, ui, "Использует", "HTTPS")
+  Rel(ui, api, "Запросы", "HTTPS")
+  Rel(api, cat, "Читает агрегаты", "SQL")
+  Rel(api, cli, "Читает / пишет", "SQL")
+  Rel(api, ext, "Читает", "HTTPS")
+  UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="3")

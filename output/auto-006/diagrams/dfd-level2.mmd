@@ -1,0 +1,16 @@
+flowchart LR
+    %% Источник: spec.md §9. DFD уровень 2 — декомпозиция процесса «3. Достижимость и уверенность» из dfd-level1.mmd.
+    classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
+    classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+    classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    Up["Вход: параметры и эффект"]:::external
+    P31["3.1. Отбор признаков по профилю клиента"]:::process
+    P32["3.2. Агрегация h2 и маркеров в уверенность"]:::process
+    P33["3.3. Оценка срока и стоимости"]:::process
+    D1[("D1. Каталог достижимости")]:::storage
+    Down["Выход: достижимость"]:::external
+    Up -->|"параметры"| P31
+    P31 -->|"кандидаты"| P32
+    P32 -->|"уверенность"| P33
+    D1 -->|"внутренние метрики"| P32
+    P33 -->|"срок и стоимость"| Down

@@ -1,0 +1,21 @@
+flowchart TB
+    %% Источник: personas.md + spec.md §6/§9. DFD уровень 0 (контекст).
+    classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
+    classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+    classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    U1["P-1 Руководитель программы"]:::external
+    U2["P-2 Селекционер"]:::external
+    subgraph System["Модуль приоритизации (граница доверия)"]
+        style System fill:#e8f5e9,stroke:#1b5e20,stroke-width:3px
+        P0["0. Модуль приоритизации"]:::process
+        D1[("D1. Каталог достижимости")]:::storage
+        D2[("D2. Клиентское хранилище (tenant-scoped)")]:::storage
+    end
+    EXT["Внешние открытые ряды"]:::external
+    U1 -->|"цели и горизонт"| P0
+    U2 -->|"признак"| P0
+    P0 -->|"рейтинг и обоснование"| U1
+    P0 -->|"агрегированная достижимость"| U2
+    P0 -->|"агрегаты"| D1
+    P0 -->|"профиль и решения"| D2
+    P0 -->|"климат и рынок"| EXT

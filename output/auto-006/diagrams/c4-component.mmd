@@ -1,0 +1,20 @@
+C4Component
+  title C3 — Component: API модуля приоритизации
+  Container(ui, "Личный кабинет", "Экран приоритизации", "Web")
+  System_Boundary(api_boundary, "API модуля") {
+    Component(rank, "Сервис ранжирования", "Рейтинг «культура × признак × регион»", "Python")
+    Component(region, "Региональный эффект", "Эффект признак×регион и климат-риск", "Python")
+    Component(conf, "Уверенность", "Агрегация h2/маркеров в категорию", "Python")
+    Component(expl, "Сервис объяснений", "Факторы: цели / достижимость / риск", "Python")
+    Component(access, "Сервис доступа к данным", "Tenant-scoped доступ", "Python")
+    ComponentDb(cat, "Каталог достижимости", "Внутренние метрики", "Postgres")
+    ComponentDb(cli, "Клиентское хранилище", "Профиль, портфель, решения", "Postgres")
+  }
+  Rel(ui, rank, "Запрос приоритетов", "HTTPS")
+  Rel(rank, region, "Эффект", "internal")
+  Rel(rank, conf, "Уверенность", "internal")
+  Rel(rank, expl, "Обоснование", "internal")
+  Rel(access, cat, "Агрегаты", "SQL")
+  Rel(access, cli, "Чтение / запись", "SQL")
+  Rel(rank, access, "Данные", "internal")
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")

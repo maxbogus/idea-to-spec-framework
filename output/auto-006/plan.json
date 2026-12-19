@@ -1,0 +1,606 @@
+{
+  "schema_version": "1",
+  "tasks": [
+    {
+      "id": "T-1",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-1",
+        "BR-1"
+      ],
+      "title": "Модель ранжирования «культура × признак × регион»",
+      "estimate_hours": 40,
+      "story_points": 8,
+      "depends_on": [],
+      "is_critical_path": true,
+      "buffer_percent": 10,
+      "owner": "backend",
+      "required_role": "backend",
+      "work_type": "backend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "ранжирование возвращает список с достижимостью",
+        "unit-тесты",
+        "code review"
+      ]
+    },
+    {
+      "id": "T-2",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-8",
+        "BR-8"
+      ],
+      "title": "Региональный эффект и климатический риск",
+      "estimate_hours": 32,
+      "story_points": 8,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 10,
+      "owner": "data-engineer",
+      "required_role": "data-engineer",
+      "work_type": "data",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "предупреждение при отрицательном эффекте",
+        "тест на пару признак×регион"
+      ]
+    },
+    {
+      "id": "T-3",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-13",
+        "BR-10"
+      ],
+      "title": "Профиль клиента в ранжировании",
+      "estimate_hours": 16,
+      "story_points": 5,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "backend",
+      "required_role": "backend",
+      "work_type": "backend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "горизонт влияет на верхние позиции",
+        "тест на горизонт 6 лет"
+      ]
+    },
+    {
+      "id": "T-4",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-9",
+        "BR-1"
+      ],
+      "title": "Портфель заказов и пометка спорных заявок",
+      "estimate_hours": 16,
+      "story_points": 5,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "backend",
+      "required_role": "backend",
+      "work_type": "backend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "спорная заявка помечена с причиной",
+        "пустое состояние"
+      ]
+    },
+    {
+      "id": "T-5",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-2",
+        "BR-2"
+      ],
+      "title": "Обоснование и фиксация решения человеком",
+      "estimate_hours": 24,
+      "story_points": 5,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 10,
+      "owner": "backend",
+      "required_role": "backend",
+      "work_type": "backend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "факторы обоснования в ответе",
+        "решение не принимается автоматически"
+      ]
+    },
+    {
+      "id": "T-6",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-11",
+        "BR-2"
+      ],
+      "title": "История решений (автор, дата, причина)",
+      "estimate_hours": 12,
+      "story_points": 3,
+      "depends_on": [
+        "T-5"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "backend",
+      "required_role": "backend",
+      "work_type": "backend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "решение сохраняется с автором и датой",
+        "причина обязательна"
+      ]
+    },
+    {
+      "id": "T-7",
+      "wbs_ref": "WBS-2.4",
+      "requirement_refs": [
+        "FR-3",
+        "BR-3"
+      ],
+      "title": "Карточка «почему» и форма возражения",
+      "estimate_hours": 24,
+      "story_points": 5,
+      "depends_on": [
+        "T-5"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 10,
+      "owner": "frontend",
+      "required_role": "frontend",
+      "work_type": "frontend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "три группы факторов",
+        "возражение сохраняется"
+      ]
+    },
+    {
+      "id": "T-8",
+      "wbs_ref": "WBS-2.2",
+      "requirement_refs": [
+        "FR-4",
+        "BR-4"
+      ],
+      "title": "Агрегированные показатели и запрещённые поля клиентского API",
+      "estimate_hours": 20,
+      "story_points": 5,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 20,
+      "owner": "backend",
+      "required_role": "backend",
+      "work_type": "security",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "контрактный тест: нет h2 и маркеров",
+        "есть срок и уверенность"
+      ]
+    },
+    {
+      "id": "T-9",
+      "wbs_ref": "WBS-2.2",
+      "requirement_refs": [
+        "FR-6",
+        "BR-6"
+      ],
+      "title": "Изоляция данных клиента по тенанту (152-ФЗ)",
+      "estimate_hours": 32,
+      "story_points": 8,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": true,
+      "buffer_percent": 20,
+      "owner": "architect",
+      "required_role": "backend",
+      "work_type": "security",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "tenant_id из сессии",
+        "нулевой cross-tenant",
+        "аудит"
+      ]
+    },
+    {
+      "id": "T-10",
+      "wbs_ref": "WBS-2.1",
+      "requirement_refs": [
+        "FR-5",
+        "BR-5"
+      ],
+      "title": "Стартовая рекомендация новому клиенту без истории",
+      "estimate_hours": 20,
+      "story_points": 5,
+      "depends_on": [
+        "T-1"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "data-engineer",
+      "required_role": "data-engineer",
+      "work_type": "data",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "непустая стартовая рекомендация",
+        "пометка пониженной уверенности"
+      ]
+    },
+    {
+      "id": "T-11",
+      "wbs_ref": "WBS-2.4",
+      "requirement_refs": [
+        "FR-7",
+        "BR-7"
+      ],
+      "title": "Связь с целями клиента и экономическое обоснование",
+      "estimate_hours": 20,
+      "story_points": 5,
+      "depends_on": [
+        "T-5",
+        "T-7"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "frontend",
+      "required_role": "frontend",
+      "work_type": "frontend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "блок связи с целями",
+        "помечен предварительный бюджет"
+      ]
+    },
+    {
+      "id": "T-12",
+      "wbs_ref": "WBS-2.4",
+      "requirement_refs": [
+        "FR-10",
+        "BR-9"
+      ],
+      "title": "Уверенность и основание в карточке рекомендации",
+      "estimate_hours": 12,
+      "story_points": 3,
+      "depends_on": [
+        "T-7"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "frontend",
+      "required_role": "frontend",
+      "work_type": "frontend",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "видны уверенность и основание",
+        "показано отсутствие основания"
+      ]
+    },
+    {
+      "id": "T-13",
+      "wbs_ref": "WBS-2.3",
+      "requirement_refs": [
+        "FR-12",
+        "BR-8"
+      ],
+      "title": "Интеграция внешних открытых рядов",
+      "estimate_hours": 24,
+      "story_points": 5,
+      "depends_on": [
+        "T-2"
+      ],
+      "is_critical_path": false,
+      "buffer_percent": 10,
+      "owner": "data-engineer",
+      "required_role": "data-engineer",
+      "work_type": "data",
+      "status": "todo",
+      "dor": {
+        "passed": true,
+        "missing": []
+      },
+      "dod": [
+        "источник и дата актуальности",
+        "пометка неполных данных"
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "id": "R-1",
+      "description": "Клиент воспримет рекомендацию как продажу услуг",
+      "likelihood": "med",
+      "impact": "high",
+      "owner": "product-manager"
+    },
+    {
+      "id": "R-2",
+      "description": "Утечка ноу-хау (сырые h2, маркеры)",
+      "likelihood": "high",
+      "impact": "high",
+      "owner": "architect"
+    },
+    {
+      "id": "R-3",
+      "description": "Утечка данных одного клиента к другому",
+      "likelihood": "med",
+      "impact": "high",
+      "owner": "architect"
+    }
+  ],
+  "raci": [
+    {
+      "deliverable": "Ранжирование «культура × признак × регион»",
+      "responsible": "backend",
+      "accountable": "product-manager",
+      "consulted": [
+        "architect",
+        "system-analyst"
+      ],
+      "informed": [
+        "data-engineer"
+      ]
+    },
+    {
+      "deliverable": "Изоляция данных клиента",
+      "responsible": "backend",
+      "accountable": "architect",
+      "consulted": [
+        "system-analyst"
+      ],
+      "informed": [
+        "product-manager"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "role": "backend",
+      "skills": [
+        "api",
+        "auth",
+        "sql"
+      ],
+      "capacity_hours": 120,
+      "allocated_hours": 128,
+      "gap": "+8 (перегрузка)",
+      "requirements": [
+        "FR-1",
+        "FR-2",
+        "FR-4",
+        "FR-6",
+        "FR-9",
+        "FR-11",
+        "FR-13"
+      ],
+      "tasks": [
+        "T-1",
+        "T-3",
+        "T-4",
+        "T-5",
+        "T-6",
+        "T-8"
+      ],
+      "work_types": [
+        "backend",
+        "security"
+      ]
+    },
+    {
+      "role": "data-engineer",
+      "skills": [
+        "python",
+        "data",
+        "ml"
+      ],
+      "capacity_hours": 96,
+      "allocated_hours": 76,
+      "gap": "-20 (запас)",
+      "requirements": [
+        "FR-5",
+        "FR-8",
+        "FR-12"
+      ],
+      "tasks": [
+        "T-2",
+        "T-10",
+        "T-13"
+      ],
+      "work_types": [
+        "data"
+      ]
+    },
+    {
+      "role": "frontend",
+      "skills": [
+        "ui",
+        "react"
+      ],
+      "capacity_hours": 80,
+      "allocated_hours": 56,
+      "gap": "-24 (запас)",
+      "requirements": [
+        "FR-3",
+        "FR-7",
+        "FR-10"
+      ],
+      "tasks": [
+        "T-7",
+        "T-11",
+        "T-12"
+      ],
+      "work_types": [
+        "frontend"
+      ]
+    },
+    {
+      "role": "architect",
+      "skills": [
+        "architecture",
+        "security"
+      ],
+      "capacity_hours": 40,
+      "allocated_hours": 32,
+      "gap": "-8 (запас)",
+      "requirements": [
+        "FR-6"
+      ],
+      "tasks": [
+        "T-9"
+      ],
+      "work_types": [
+        "security"
+      ]
+    }
+  ],
+  "roadmap": [
+    "M1: ядро ранжирования и региональный эффект (T-1, T-2, T-4)",
+    "M2: объяснимость, изоляция и клиентский интерфейс (T-5..T-12)",
+    "M3: внешние ряды и приёмка (T-13, приёмка)"
+  ],
+  "review_points": [
+    "после T-1: пересмотр оценки T-2 и T-8",
+    "после T-9: аудит изоляции перед релизом",
+    "перед Spec-gate: закрытие Q-3 (внешние источники)"
+  ],
+  "open_questions": [
+    "какой baseline метрики успеха (Q-2)",
+    "доступность внешних источников (Q-3)"
+  ],
+  "planning": {
+    "wbs": [
+      {
+        "id": "WBS-1",
+        "name": "Аналитика и требования",
+        "level": 1,
+        "parent": null
+      },
+      {
+        "id": "WBS-1.1",
+        "name": "Исследование и модель приоритизации",
+        "level": 2,
+        "parent": "WBS-1"
+      },
+      {
+        "id": "WBS-1.2",
+        "name": "Контракты данных и приватность",
+        "level": 2,
+        "parent": "WBS-1"
+      },
+      {
+        "id": "WBS-2",
+        "name": "Реализация модуля",
+        "level": 1,
+        "parent": null
+      },
+      {
+        "id": "WBS-2.1",
+        "name": "Бэкенд ранжирования и объяснений",
+        "level": 2,
+        "parent": "WBS-2"
+      },
+      {
+        "id": "WBS-2.2",
+        "name": "Изоляция данных и безопасность",
+        "level": 2,
+        "parent": "WBS-2"
+      },
+      {
+        "id": "WBS-2.3",
+        "name": "Интеграция внешних источников",
+        "level": 2,
+        "parent": "WBS-2"
+      },
+      {
+        "id": "WBS-2.4",
+        "name": "Клиентский интерфейс",
+        "level": 2,
+        "parent": "WBS-2"
+      },
+      {
+        "id": "WBS-3",
+        "name": "Качество и запуск",
+        "level": 1,
+        "parent": null
+      },
+      {
+        "id": "WBS-3.1",
+        "name": "Тестирование и приёмка",
+        "level": 2,
+        "parent": "WBS-3"
+      }
+    ],
+    "critical_path": [
+      "T-1",
+      "T-5",
+      "T-7"
+    ],
+    "total_buffer_hours": 40,
+    "agile_metrics": {
+      "velocity_target": 30,
+      "cycle_time_target_days": 5
+    }
+  }
+}

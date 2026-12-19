@@ -1,0 +1,14 @@
+flowchart LR
+    %% Источник: spec.md §9. DFD уровень 3 — декомпозиция под-процесса «3.2. Агрегация h2 и маркеров» из dfd-level2.mmd.
+    classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
+    classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+    classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    Up["Вход: кандидаты"]:::external
+    P321["3.2.1. Чтение внутренних h2 и маркеров"]:::process
+    P322["3.2.2. Агрегация в категорию уверенности"]:::process
+    D1[("D1. Каталог достижимости")]:::storage
+    Down["Выход: категория уверенности"]:::external
+    Up -->|"кандидаты"| P321
+    D1 -->|"h2 и маркеры"| P321
+    P321 -->|"внутренние поля"| P322
+    P322 -->|"категория (без сырых h2)"| Down

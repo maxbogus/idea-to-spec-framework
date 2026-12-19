@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- BPMN 2.0: процесс приоритизации признаков (auto-006) --><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:open-bpmn="http://open-bpmn.org/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_auto006" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_Prioritization" isExecutable="false" name="Приоритизация признаков" processType="Public">
+    <bpmn:documentation id="documentation_brxXUQ"/>
+    <bpmn:extensionElements>
+      <open-bpmn:auto-align/>
+    </bpmn:extensionElements>
+    <bpmn:startEvent id="StartEvent_1" name="Клиент открыл модуль">
+      <bpmn:documentation id="documentation_77NoGg"/>
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Select" name="Выбрать культуры, регионы, горизонт">
+      <bpmn:documentation id="documentation_2l4wNA"/>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Rank" name="Рассчитать ранжирование и достижимость">
+      <bpmn:documentation id="documentation_WjKeLg"/>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Effect" name="Отрицательный региональный эффект?">
+      <bpmn:documentation id="documentation_mDFeow"/>
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Task_Warn" name="Показать предупреждение о потере потенциала">
+      <bpmn:documentation id="documentation_ouhL8w"/>
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Explain" name="Сформировать объяснение рекомендации">
+      <bpmn:documentation id="documentation_MeOKag"/>
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Decide" name="Зафиксировать решение с причиной">
+      <bpmn:documentation id="documentation_rpYuug"/>
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="EndEvent_1" name="Решение сохранено">
+      <bpmn:documentation id="documentation_mBh0xQ"/>
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Select">
+      <bpmn:documentation id="documentation_RmBKlw"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Select" targetRef="Task_Rank">
+      <bpmn:documentation id="documentation_cvkDaQ"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Rank" targetRef="Gateway_Effect">
+      <bpmn:documentation id="documentation_xWOGAQ"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_4" name="Да" sourceRef="Gateway_Effect" targetRef="Task_Warn">
+      <bpmn:documentation id="documentation_REwc0A"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_5" name="Нет" sourceRef="Gateway_Effect" targetRef="Task_Explain">
+      <bpmn:documentation id="documentation_xZJg0w"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Warn" targetRef="Task_Explain">
+      <bpmn:documentation id="documentation_yhz85Q"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_Explain" targetRef="Task_Decide">
+      <bpmn:documentation id="documentation_G2q5QA"/>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Decide" targetRef="EndEvent_1">
+      <bpmn:documentation id="documentation_7INrgA"/>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane bpmnElement="Process_Prioritization" id="BPMNPlane_1">
+      <bpmndi:BPMNShape bpmnElement="StartEvent_1" id="Shape_StartEvent_1">
+        <dc:Bounds height="36" width="36" x="150" y="200"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_jQjA8g">
+          <dc:Bounds height="20.0" width="100.0" x="118.0" y="239.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_Select" id="Shape_Task_Select">
+        <dc:Bounds height="80" width="140" x="240" y="178"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_Rank" id="Shape_Task_Rank">
+        <dc:Bounds height="80" width="150" x="430" y="178"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Gateway_Effect" id="Shape_Gateway_Effect">
+        <dc:Bounds height="50" width="50" x="630" y="193"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_KlojEQ">
+          <dc:Bounds height="20.0" width="100.0" x="605.0" y="246.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_Warn" id="Shape_Task_Warn">
+        <dc:Bounds height="80" width="160" x="740" y="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_Explain" id="Shape_Task_Explain">
+        <dc:Bounds height="80" width="160" x="740" y="280"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_Decide" id="Shape_Task_Decide">
+        <dc:Bounds height="80" width="150" x="960" y="280"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="EndEvent_1" id="Shape_EndEvent_1">
+        <dc:Bounds height="36" width="36" x="1160" y="302"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_oiu5ww">
+          <dc:Bounds height="20.0" width="100.0" x="1128.0" y="341.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="Flow_1" id="Edge_Flow_1">
+        <di:waypoint x="186.0" y="218.0"/>
+        <di:waypoint x="240.0" y="218.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_2" id="Edge_Flow_2">
+        <di:waypoint x="380.0" y="218.0"/>
+        <di:waypoint x="430.0" y="218.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_3" id="Edge_Flow_3">
+        <di:waypoint x="580.0" y="218.0"/>
+        <di:waypoint x="630.0" y="218.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_4" id="Edge_Flow_4">
+        <di:waypoint x="680.0" y="218.0"/>
+        <di:waypoint x="700.0" y="218.0"/>
+        <di:waypoint x="700.0" y="120.0"/>
+        <di:waypoint x="740.0" y="120.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_5" id="Edge_Flow_5">
+        <di:waypoint x="680.0" y="218.0"/>
+        <di:waypoint x="700.0" y="218.0"/>
+        <di:waypoint x="700.0" y="320.0"/>
+        <di:waypoint x="740.0" y="320.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_6" id="Edge_Flow_6">
+        <di:waypoint x="820.0" y="160.0"/>
+        <di:waypoint x="820.0" y="280.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_7" id="Edge_Flow_7">
+        <di:waypoint x="900.0" y="320.0"/>
+        <di:waypoint x="960.0" y="320.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="Flow_8" id="Edge_Flow_8">
+        <di:waypoint x="1110.0" y="320.0"/>
+        <di:waypoint x="1160.0" y="320.0"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
