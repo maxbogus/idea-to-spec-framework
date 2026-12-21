@@ -143,9 +143,13 @@ does not exist.
 
 The reference itself is checked by a separate gate that needs the project's
 repository: `make check-links RUN=demo-001 REPO=<project>` resolves the sha via
-`git cat-file` and the paths via the filesystem. The gate is report-only
-(`STRICT=1` — exit code 1) and prints `skipped` without `REPO`: a spec may be
-exported without a repository, and a shallow clone does not know old commits.
+`git cat-file` and the paths via the filesystem. For CI without a full clone,
+`make check-links RUN=demo-001 GIT=<remote>` (or `--git`) resolves commits via
+`git ls-remote` / a point `git fetch --depth=1` and paths via the HEAD tree
+(`git ls-tree`). The gate is report-only locally (`STRICT=1` — exit code 1),
+becomes strict by default when the `CI` environment variable is set, and
+prints `skipped` without `REPO`/`GIT`: a spec may be exported without a
+repository, and a shallow clone does not know old commits.
 
 A run change is declared by export: `--supersedes <old-run>` writes
 `meta.supersedes` into every node, and the TaskHub importer archives the old run

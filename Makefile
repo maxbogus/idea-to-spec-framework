@@ -7,6 +7,7 @@ PACKS ?=
 PROFILE ?=
 STRICT ?=
 REPO ?=
+GIT ?=
 MMDC ?= mmdc
 MMDC_MIN ?= 12.0.0
 MERMAID_CFG ?= templates/mermaid-config.json
@@ -190,10 +191,11 @@ check-policy: ## Проверить артефакты на PII/секреты (
 check-dor: ## Полнота набора диаграмм: make check-dor RUN=auto-004 [PROFILE=full] [STRICT=1]
 	@$(PYTHON) $(SCRIPTS)/check_dor.py "$(OUT_ROOT)/$(RUN)" $(if $(PROFILE),--profile $(PROFILE),) $(if $(STRICT),--strict,)
 
-# Ссылки «Коммит / тест» резолвятся только в репозитории проекта: без REPO
-# гейт печатает skipped. Report-only, как check-policy и check-dor.
-check-links: ## Разрешить ссылки «Коммит / тест» в матрице: make check-links RUN=auto-004 REPO=<project> [STRICT=1]
-	@$(PYTHON) $(SCRIPTS)/check_links.py "$(OUT_ROOT)/$(RUN)" $(if $(REPO),--repo "$(REPO)",) $(if $(STRICT),--strict,)
+# Ссылки «Коммит / тест» резолвятся в репозитории проекта: REPO=<path> (рабочее
+# дерево) или GIT=<remote> (без полного клона). Без них гейт печатает skipped.
+# Вне CI report-only; в CI (переменная CI) строгий режим включается сам.
+check-links: ## Разрешить ссылки «Коммит / тест» в матрице: make check-links RUN=auto-004 REPO=<project>|GIT=<remote> [STRICT=1]
+	@$(PYTHON) $(SCRIPTS)/check_links.py "$(OUT_ROOT)/$(RUN)" $(if $(REPO),--repo "$(REPO)",) $(if $(GIT),--git "$(GIT)",) $(if $(STRICT),--strict,)
 
 check-dor-runs: ## Полнота диаграмм всех прогонов (report-only)
 	@runs=$$($(PYTHON) $(SCRIPTS)/list_runs.py "$(OUT_ROOT)") || exit 1; \

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from check_links import _refs, check_links, main
+from check_links import _refs, check_links, check_links_git, main
 
 #: Матрица: одна строка, которую тесты наполняют ссылками.
 HEADER = "| Бизнес-цель | Требование | Коммит / тест | Статус |\n|---|---|---|---|\n"
@@ -155,9 +155,12 @@ def test_main_skips_without_repo(tmp_path: Path, capsys: pytest.CaptureFixture[s
 
 
 def test_main_is_report_only_unless_strict(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Находка печатается, но код 1 — только с `--strict`."""
+    """Находка печатается, но код 1 — только с `--strict` (вне CI)."""
+    monkeypatch.delenv("CI", raising=False)
     repo = _repo_with_commit(tmp_path)
     run = _matrix(tmp_path, "`deadbee`")
 
@@ -176,3 +179,130 @@ def test_clean_matrix_passes_main(tmp_path: Path, capsys: pytest.CaptureFixture[
 
     assert main([str(run), "--repo", str(repo), "--strict"]) == 0
     assert "check-links: OK" in capsys.readouterr().out
+
+
+# --- Режим --git: разрешение ссылок без полного клона (QUAL-0.2) ---
+
+
+def _repo_with_two_commits(tmp_path: Path, test_file: str = "tests/test_x.py") -> tuple[Path, str]:
+    """Создать git-репозиторий с двумя коммитами; вернуть (репо, sha первого).
+
+    Первый коммит содержит файл теста, второй — несвязанный файл, то есть первый
+    коммит не вершина ветки: проверить его можно только по объекту, а не по
+    `ls-remote`-вершине.
+    """
+    repo = tmp_path / "remote"
+    repo.mkdir()
+    _git(repo, "init")
+    target = repo / test_file
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(
+        repo,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-q",
+        "-m",
+        "c1",
+    )
+    first = _git(repo, "rev-parse", "HEAD")
+    (repo / "extra.txt").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(
+        repo,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-q",
+        "-m",
+        "c2",
+    )
+    return repo, first
+
+
+def test_git_mode_resolves_tip_short_sha_and_test(tmp_path: Path) -> None:
+    """`--git`: короткий sha вершины и существующий тест резолвятся без клона."""
+    repo, _ = _repo_with_two_commits(tmp_path)
+    short = _git(repo, "rev-parse", "--short=7", "HEAD")
+    run = _matrix(tmp_path, f"`{short}` · `tests/test_x.py`")
+
+    problems, skipped = check_links_git(run, str(repo))
+
+    assert skipped is None
+    assert problems == []
+
+
+def test_git_mode_resolves_full_sha_of_older_commit(tmp_path: Path) -> None:
+    """`--git`: полный sha не-вершинного коммита тянется точечно (без истории)."""
+    repo, first = _repo_with_two_commits(tmp_path)
+    run = _matrix(tmp_path, f"`{first}` · `tests/test_x.py`")
+
+    problems, skipped = check_links_git(run, str(repo))
+
+    assert skipped is None
+    assert problems == []
+
+
+def test_git_mode_reports_missing_commit(tmp_path: Path) -> None:
+    """`--git`: sha, которого нет на удалённом, — находка с именем требования."""
+    repo, _ = _repo_with_two_commits(tmp_path)
+    run = _matrix(tmp_path, "`deadbee`")
+
+    problems, skipped = check_links_git(run, str(repo))
+
+    assert skipped is None
+    assert problems and "FR-1" in problems[0] and "deadbee" in problems[0]
+
+
+def test_git_mode_reports_missing_path(tmp_path: Path) -> None:
+    """`--git`: удалённый файл теста — находка (дерево HEAD удалённого)."""
+    repo, _ = _repo_with_two_commits(tmp_path)
+    short = _git(repo, "rev-parse", "--short=7", "HEAD")
+    run = _matrix(tmp_path, f"`{short}` · `tests/test_gone.py`")
+
+    problems, skipped = check_links_git(run, str(repo))
+
+    assert skipped is None
+    assert problems and "tests/test_gone.py" in problems[0]
+
+
+def test_git_mode_skips_unreachable_remote(tmp_path: Path) -> None:
+    """`--git`: недоступный удалённый — пропуск, а не ложный провал."""
+    run = _matrix(tmp_path, "`deadbee`")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    problems, skipped = check_links_git(run, str(plain))
+
+    assert skipped is not None
+    assert problems == []
+
+
+def test_main_git_mode_clean_passes_strict(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--git` в строгом режиме на чистой матрице — код 0 и OK."""
+    repo, _ = _repo_with_two_commits(tmp_path)
+    short = _git(repo, "rev-parse", "--short=7", "HEAD")
+    run = _matrix(tmp_path, f"`{short}` · `tests/test_x.py`")
+
+    assert main([str(run), "--git", str(repo), "--strict"]) == 0
+    assert "check-links: OK" in capsys.readouterr().out
+
+
+def test_main_strict_by_default_in_ci(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """В CI (`CI=true`) битая ссылка роняет сборку без явного `--strict`."""
+    repo, _ = _repo_with_two_commits(tmp_path)
+    run = _matrix(tmp_path, "`deadbee`")
+    monkeypatch.setenv("CI", "true")
+
+    assert main([str(run), "--repo", str(repo)]) == 1
+    assert "STRICT=1" in capsys.readouterr().out
