@@ -20,8 +20,12 @@
 
 Профили:
 
-- `auto` (по умолчанию): если в прогоне нет ни одной расширенной диаграммы,
-  ожидается базовый набор; если есть хотя бы одна, ожидается полный;
+- объявленный профиль: строка «Профиль» таблицы `run-report.md` §DoR
+  (`| Профиль | full |`); явное объявление важнее эвристики;
+- `auto` (по умолчанию): без объявления — если есть маркер расширенного
+  уровня (`dfd-*`, `c4-component`, `c4-deployment`, `bpmn-process`,
+  `activity`, `gantt`), ожидается полный; если только база + паки —
+  `base + паки` (паки необязательны); иначе базовый;
 - `base`, `full` — явно;
 - `startup`, `enterprise`, `ai`, `china` — профили DoR, собранные из паков
   (`prompts/start.md`, блок «Паки»): startup — лёгкий набор, enterprise —
@@ -91,6 +95,10 @@ EXTENDED_DIAGRAMS: tuple[str, ...] = (
 #: Полный набор `.mmd`.
 FULL_DIAGRAMS: tuple[str, ...] = BASE_DIAGRAMS + EXTENDED_DIAGRAMS
 
+#: Маркеры расширенного уровня: одиночные `er`/`dependency-graph` не в счёт —
+#: прогон «база + паки» с ними не должен требовать весь `full`.
+FULL_TIER_MARKERS: frozenset[str] = frozenset(EXTENDED_DIAGRAMS) - {"er", "dependency-graph"}
+
 #: Канонический BPMN 2.0 XML рядом с `bpmn-process.mmd`.
 BPMN_FILE = "bpmn-process.bpmn"
 
@@ -106,6 +114,11 @@ PACK_DIAGRAMS: dict[str, tuple[str, ...]] = {
     "infra": ("network-topology", "iac"),
     "architecture": ("c4-code",),
 }
+
+#: Имена всех диаграмм паков: пак — опциональный слой, не требующий `full`.
+PACK_DIAGRAM_NAMES: frozenset[str] = frozenset(
+    diagram for names in PACK_DIAGRAMS.values() for diagram in names
+)
 
 
 def pack_diagrams(*names: str) -> tuple[str, ...]:
@@ -145,8 +158,41 @@ PROFILES: dict[str, tuple[str, ...]] = {
 }
 
 
+#: Ячейка профиля в таблице DoR: `| Профиль | <значение> |`.
+_PROFILE_ROW_RE = re.compile(r"^\|\s*Профиль\s*\|\s*([^|]*?)\s*\|", re.M)
+
+
+def declared_profile(run_dir: Path) -> str | None:
+    """Профиль, объявленный прогоном в `run-report.md` §DoR.
+
+    Явное объявление важнее эвристики `auto`: прогон сам называет профиль
+    полноты. Значение нормализуется — снимаются обратные кавычки и хвостовые
+    пояснения: `` `full` (`make check-dor ...`) `` → ``full``.
+
+    Args:
+        run_dir: Каталог прогона (`output/<run-id>`).
+
+    Returns:
+        Имя профиля в нижнем регистре или None, если строка пуста/отсутствует.
+    """
+    path = run_dir / RUN_REPORT
+    if not path.is_file():
+        return None
+    match = _PROFILE_ROW_RE.search(path.read_text(encoding="utf-8"))
+    if match is None:
+        return None
+    token = match.group(1).replace("`", " ").strip()
+    if not token:
+        return None
+    return token.split()[0].strip().lower()
+
+
 def resolve_profile(run_dir: Path, profile: str) -> tuple[tuple[str, ...], str]:
     """Определить ожидаемый набор диаграмм по профилю.
+
+    Порядок для `auto`: явное объявление в `run-report.md` §DoR → эвристика.
+    Эвристика различает `full` (маркер расширенного уровня) и `base + паки`
+    (только база + паки — паки необязательны) и `base`.
 
     Args:
         run_dir: Каталог прогона (`output/<run-id>`).
@@ -159,14 +205,24 @@ def resolve_profile(run_dir: Path, profile: str) -> tuple[tuple[str, ...], str]:
         ValueError: Профиль неизвестен.
     """
     if profile != "auto":
+        if profile == "base+packs":
+            return BASE_DIAGRAMS, "base+packs"
         if profile not in PROFILES:
             raise ValueError(f"неизвестный профиль: {profile}")
         return PROFILES[profile], profile
 
+    declared = declared_profile(run_dir)
+    if declared in PROFILES:
+        return PROFILES[declared], declared
+    if declared == "base+packs":
+        return BASE_DIAGRAMS, "base+packs"
+
     diagrams = run_dir / "diagrams"
     present = {path.stem for path in diagrams.glob("*.mmd")} if diagrams.is_dir() else set()
-    if present & set(EXTENDED_DIAGRAMS):
+    if present & FULL_TIER_MARKERS:
         return FULL_DIAGRAMS, "full"
+    if present & PACK_DIAGRAM_NAMES:
+        return BASE_DIAGRAMS, "base+packs"
     return BASE_DIAGRAMS, "base"
 
 
@@ -283,6 +339,9 @@ def check_dor(run_dir: Path, profile: str = "auto") -> list[str]:
     present = {path.stem for path in diagrams.glob("*.mmd")} if diagrams.is_dir() else set()
 
     not_applicable, problems = load_applicability(run_dir)
+    declared = declared_profile(run_dir)
+    if declared is not None and declared not in PROFILES and declared != "base+packs":
+        problems.append(f"{RUN_REPORT}: неизвестный профиль в DoR «Профиль»: {declared}")
     known = {path.stem for path in TEMPLATES_DIR.glob("*.mmd")}
     for name in sorted(set(not_applicable) - known):
         problems.append(f"{RUN_REPORT}: неизвестная диаграмма в {NOT_APPLICABLE_KEY}: {name}")

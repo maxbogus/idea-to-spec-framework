@@ -98,3 +98,16 @@ Ollama, `temperature 0`, `top_p 1`, `num_predict 3500`, `think false`,
 | Находок критика | 3 | validation-report.md |
 | Spec-gate | failed | JSON оркестратора |
 | Успех | **нет**: Spec-gate не пройден, находки открыты | гейты |
+
+## Пакеты диаграмм
+
+```json
+{
+  "not_applicable": {
+    "dependency-graph": "plan.json не содержит depends_on — рёбер зависимостей нет",
+    "dfd-level2": "spec.md §9 не задаёт декомпозицию процессов на под-процессы — L2 не строится",
+    "dfd-level3": "spec.md §9 не задаёт декомпозицию под-процессов — L3 не строится",
+    "c4-deployment": "зоны доверия и развёртывание не заданы — spec.md §14 не заполнен"
+  }
+}
+```

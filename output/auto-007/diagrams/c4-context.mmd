@@ -1,13 +1,10 @@
 C4Context
-  title C1 — System Context: <название системы>
-
-  Person(user, "Пользователь", "Кто и зачем использует систему.")
-  System_Boundary(system, "Система") {
-    System(app, "Система", "Что делает система.")
-  }
-  System_Ext(ext, "Внешняя система", "Что даёт или получает.")
-
-  Rel(user, app, "Использует", "HTTPS")
-  Rel(app, ext, "Вызывает", "HTTPS")
-
+  title C1 — System Context: Платформа анализа геномных данных
+  Person(p1, "P-1 Селекционер", "Приоритизирует признаки геномной селекции")
+  System(system, "Платформа анализа геномных данных", "Рекомендации по приоритетам признаков")
+  System_Ext(climate, "Климатический анализ", "Климатические риски региона")
+  System_Ext(registry, "Госреестр селекционных достижений", "Проверка уникальности сортов")
+  Rel(p1, system, "Использует", "HTTPS")
+  Rel(system, climate, "Читает риски", "HTTPS")
+  Rel(system, registry, "Проверяет сорта", "HTTPS")
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="3")

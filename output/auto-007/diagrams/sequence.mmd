@@ -1,9 +1,12 @@
 sequenceDiagram
-    %% Источник: шаги UC-? из use-cases.md
-    actor P1 as P-1
-    participant App as Приложение
-    participant Ext as Внешняя система
-    P1->>App: шаг 1
-    App->>Ext: вызов
-    Ext-->>App: ответ
-    App-->>P1: результат
+    %% Источник: UC-1 (use-cases.md)
+    actor P1 as P-1 Селекционер
+    participant UI as Клиентский интерфейс
+    participant GEN as Платформа анализа геномных данных
+    participant CLIM as Климатический анализ
+    P1->>UI: выбрать признаки и регионы
+    UI->>GEN: запрос рекомендаций по приоритетам (UC-1)
+    GEN-->>UI: анализ генотипических данных и рекомендации
+    UI->>CLIM: климатические риски региона
+    CLIM-->>UI: оценка рисков
+    UI-->>P1: обоснованные рекомендации по приоритетам признаков

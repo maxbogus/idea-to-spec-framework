@@ -84,6 +84,13 @@
 Частичность объяснена в спецификации: `rag-pipeline` и `vector-schema` (§13)
 не строятся, потому что RAG и векторного хранилища нет (Q-4); `sipoc` входит
 в пак `process` и построен.
+```json
+{
+  "not_applicable": {
+    "dependency-graph": "plan.json не содержит depends_on — рёбер зависимостей нет"
+  }
+}
+```
 
 ## DoR
 

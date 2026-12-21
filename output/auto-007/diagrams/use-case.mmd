@@ -1,9 +1,8 @@
 usecase-beta
-    %% Источник: use-cases.md (UC-*). Не добавлять узлы вне артефакта.
-    %% Требует mermaid-cli >= 12.0.0. Актор = человечек, use case = овал.
+    %% Источник: use-cases.md (UC-1) и personas.md (P-1)
     direction LR
-    actor P1("P-1 «…»")
-    systemBoundary "Система"
-        UC1("UC-1 …")
+    actor A1("P-1 Селекционер")
+    systemBoundary "Платформа анализа геномных данных"
+        UC1("UC-1 Получить обоснованные рекомендации по приоритетам признаков")
     end
-    P1 --> UC1
+    A1 --> UC1

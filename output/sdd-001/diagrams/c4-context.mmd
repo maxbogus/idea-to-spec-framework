@@ -1,13 +1,10 @@
 C4Context
-  title C1 — System Context: <название системы>
-
-  Person(user, "Пользователь", "Кто и зачем использует систему.")
-  System_Boundary(system, "Система") {
-    System(app, "Система", "Что делает система.")
-  }
-  System_Ext(ext, "Внешняя система", "Что даёт или получает.")
-
-  Rel(user, app, "Использует", "HTTPS")
-  Rel(app, ext, "Вызывает", "HTTPS")
-
+  title C1 — System Context: idea-to-spec-framework
+  Person(p1, "P-1 Технический писатель", "Ведёт онтологию Skill/Tag")
+  Person(p3, "P-3 Автоматизатор", "Рефакторит базу знаний")
+  System(system, "idea-to-spec-framework", "Артефакты требований и диаграммы из идеи")
+  System_Ext(llm, "Ollama qwen3:8b", "Локальная LLM")
+  Rel(p1, system, "Использует", "CLI")
+  Rel(p3, system, "Использует", "CLI")
+  Rel(system, llm, "Вызывает роли", "HTTP")
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="3")

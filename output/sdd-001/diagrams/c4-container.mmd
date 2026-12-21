@@ -1,18 +1,14 @@
 C4Container
-  title C2 — Container: <название системы>
-
-  Person(user, "Пользователь", "Кто использует систему.")
-
-  System_Boundary(system, "Система") {
-    Container(client, "Клиент", "Интерфейс.", "Web")
-    Container(api, "API", "Бизнес-логика.", "Python")
-    ContainerDb(db, "Хранилище", "Данные.", "Postgres")
+  title C2 — Container: idea-to-spec-framework
+  Person(p1, "P-1 Технический писатель", "Ведёт онтологию")
+  System_Boundary(system, "idea-to-spec-framework") {
+    Container(presentation, "Presentation", "Vite dev server, Markdown-рендерер, mmdc", "Web")
+    Container(application, "Application", "Python-скрипты scaffold/render/check и оркестратор", "Python")
+    Container(domain, "Domain", "Онтология Skill/Tag, Tone-of-Voice, agentic pipeline", "Python")
+    Container(infra, "Infrastructure", "GNU Make, uv, Ollama, Markdown, Mermaid", "Tooling")
   }
-  System_Ext(ext, "Внешняя система", "Интеграция.")
-
-  Rel(user, client, "Использует", "HTTPS")
-  Rel(client, api, "Запросы", "HTTPS")
-  Rel(api, db, "Читает / пишет", "SQL")
-  Rel(api, ext, "Вызывает", "HTTPS")
-
+  Rel(p1, presentation, "Использует", "HTTP")
+  Rel(presentation, application, "Запросы", "internal")
+  Rel(application, domain, "Логика", "internal")
+  Rel(domain, infra, "Опирается", "internal")
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="3")

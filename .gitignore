@@ -57,3 +57,9 @@ output/*/diagrams/*.png
 output/*/*.pdf
 # Сырые источники прогона (данные заказчика) — в репо не хранятся.
 output/*/sources/raw/
+
+# ===== Metrics (Airflow + MLflow) =====
+# Локальный трекинг MLflow и результаты прогонов DAG (infra/airflow).
+mlruns/
+infra/airflow/results/
+.airflow/

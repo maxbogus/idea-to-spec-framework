@@ -46,7 +46,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -197,12 +197,19 @@ check-dor: ## Полнота набора диаграмм: make check-dor RUN=a
 check-links: ## Разрешить ссылки «Коммит / тест» в матрице: make check-links RUN=auto-004 REPO=<project>|GIT=<remote> [STRICT=1]
 	@$(PYTHON) $(SCRIPTS)/check_links.py "$(OUT_ROOT)/$(RUN)" $(if $(REPO),--repo "$(REPO)",) $(if $(GIT),--git "$(GIT)",) $(if $(STRICT),--strict,)
 
-check-dor-runs: ## Полнота диаграмм всех прогонов (report-only)
+check-dor-runs: ## Полнота диаграмм всех прогонов (STRICT: exit 1 при проблеме)
 	@runs=$$($(PYTHON) $(SCRIPTS)/list_runs.py "$(OUT_ROOT)") || exit 1; \
+	ok=1; \
 	for r in $$runs; do \
-		$(PYTHON) $(SCRIPTS)/check_dor.py "$(OUT_ROOT)/$$r" 2>&1 | sed 's/^/  /' || true; \
+		if $(PYTHON) $(SCRIPTS)/check_dor.py "$(OUT_ROOT)/$$r" --strict >/dev/null 2>&1; then \
+			echo "  check-dor: OK $$r"; \
+		else \
+			echo "  check-dor: FAIL $$r"; \
+			$(PYTHON) $(SCRIPTS)/check_dor.py "$(OUT_ROOT)/$$r" 2>&1 | sed 's/^/    /'; \
+			ok=0; \
+		fi; \
 	done; \
-	true
+	if [ $$ok -eq 1 ]; then echo "check-dor-runs: OK"; else echo "check-dor-runs: FAILED" >&2; exit 1; fi
 
 # Какие прогоны проверять, решает scripts/list_runs.py: отслеживаемые git
 # (свежий scaffold содержит placeholder-ID и по определению не проходит
@@ -355,3 +362,27 @@ eval-compare: ## Сравнить модели на eval-кейсах (make eval
 lint-py: ## Линтинг Python eval-обвязки и пакета: ruff + mypy
 	@uv run ruff check scripts tests idea_to_spec_framework.py itsf_taskhub.py
 	@uv run mypy scripts tests idea_to_spec_framework.py itsf_taskhub.py
+
+## Metrics (Airflow + MLflow)
+
+metrics-selftest: ## Проверить MLflow-трекер (soft-degradation) без установленного mlflow
+	@uv run python scripts/mlflow_tracker.py --selftest
+
+metrics-airflow-up: ## Поднять стек Airflow+MLflow (METRICS-0.5)
+	@docker compose -f infra/airflow/docker-compose.yml up airflow-init
+	@docker compose -f infra/airflow/docker-compose.yml up -d postgres mlflow airflow-webserver airflow-scheduler
+
+metrics-airflow-trigger: ## Ручной запуск metrics_dag в поднятом стеке
+	@docker compose -f infra/airflow/docker-compose.yml exec airflow-scheduler airflow dags trigger metrics_dag
+
+metrics-airflow-down: ## Остановить стек Airflow+MLflow
+	@docker compose -f infra/airflow/docker-compose.yml down
+
+metrics-readme: ## Обновить секцию «Метрики eval» в README из последнего eval-отчёта (METRICS-0.7)
+	@uv run python scripts/render_metrics_readme.py
+
+check-metrics-readme: ## Проверить, что секция «Метрики eval» в README актуальна
+	@uv run python scripts/render_metrics_readme.py --check
+
+metrics-log: ## Залогировать метрики eval-отчёта в MLflow (soft-degradation): make metrics-log [REPORT=...]
+	@uv run python scripts/eval_to_mlflow.py "$(or $(REPORT),docs/evaluation/eval-$(OLLAMA_TAG).json)" --model "$(OLLAMA_MODEL)"

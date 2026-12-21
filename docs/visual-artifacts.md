@@ -82,9 +82,14 @@
 | `ai` | full + behavior, data, ai |
 | `china` | как enterprise (региональные требования — в чек-листах) |
 
-Проверка: `make check-dor RUN=<id> PROFILE=<profile>` — по умолчанию
-report-only; `STRICT=1` роняет гейт. Профиль `auto` выводится из состава
-файлов: есть расширенные — требуется полный набор.
+Проверка: `make check-dor RUN=<id> PROFILE=<profile>` — точечная; по умолчанию
+report-only, `STRICT=1` роняет гейт. Сквозная проверка всех прогонов —
+`make check-dor-runs` (STRICT, роняет `make check`).
+
+Профиль `auto`: сначала объявление в `run-report.md` §DoR (`| Профиль | full |`);
+без объявления — маркер расширенного уровня (`dfd-*`, `c4-component`,
+`c4-deployment`, `bpmn-process`, `activity`, `gantt`) даёт `full`, иначе
+`base + паки` (паки необязательны), иначе `base`.
 
 ## 5a. Табличные артефакты (delivery-планирование)
 

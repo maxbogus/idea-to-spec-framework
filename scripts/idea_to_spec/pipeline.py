@@ -39,6 +39,7 @@ import yaml
 
 from idea_to_spec import ollama_client
 from idea_to_spec.artifact_writer import write_run
+from idea_to_spec.diagram_builder import build_diagrams
 from idea_to_spec.gate_runner import run_gate
 from idea_to_spec.ollama_client import REPAIR_SUFFIX, extract_json_object
 from idea_to_spec.paths import REPO_ROOT
@@ -752,6 +753,10 @@ def run_pipeline(
                     break
                 next_index = stage_index.get(attempt.return_to, index)
         index = next_index
+    diagram_result = build_diagrams(run_dir)
+    for name in diagram_result.built:
+        if name not in written:
+            written.append(name)
     run = PipelineRun(
         results=tuple(results),
         written=tuple(written),

@@ -1,18 +1,14 @@
 C4Container
-  title C2 — Container: <название системы>
-
-  Person(user, "Пользователь", "Кто использует систему.")
-
-  System_Boundary(system, "Система") {
-    Container(client, "Клиент", "Интерфейс.", "Web")
-    Container(api, "API", "Бизнес-логика.", "Python")
-    ContainerDb(db, "Хранилище", "Данные.", "Postgres")
+  title C2 — Container: Платформа анализа геномных данных
+  Person(p1, "P-1 Селекционер", "Планирует селекционный цикл")
+  System_Boundary(system, "Платформа анализа геномных данных") {
+    Container(ui, "Клиентский интерфейс", "Рекомендации и инструменты для селекционеров", "Web")
+    Container(gen, "Платформа анализа геномных данных", "Обработка и анализ генотипических данных", "Python")
+    Container(clim, "Климатический анализ", "Интеграция климатических данных", "Python")
   }
-  System_Ext(ext, "Внешняя система", "Интеграция.")
-
-  Rel(user, client, "Использует", "HTTPS")
-  Rel(client, api, "Запросы", "HTTPS")
-  Rel(api, db, "Читает / пишет", "SQL")
-  Rel(api, ext, "Вызывает", "HTTPS")
-
+  System_Ext(registry, "Госреестр селекционных достижений", "Проверка уникальности сортов")
+  Rel(p1, ui, "Использует", "HTTPS")
+  Rel(ui, gen, "Запрос рекомендаций", "HTTPS")
+  Rel(ui, clim, "Данные о регионах и климатических рисках", "HTTPS")
+  Rel(ui, registry, "Проверка уникальности сортов", "HTTPS")
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="3")

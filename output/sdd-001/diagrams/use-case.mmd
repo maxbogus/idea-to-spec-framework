@@ -1,9 +1,19 @@
 usecase-beta
-    %% Источник: use-cases.md (UC-*). Не добавлять узлы вне артефакта.
-    %% Требует mermaid-cli >= 12.0.0. Актор = человечек, use case = овал.
+    %% Источник: use-cases.md (UC-1..UC-5) и spec.md §2 (P-1..P-4)
     direction LR
-    actor P1("P-1 «…»")
-    systemBoundary "Система"
-        UC1("UC-1 …")
+    actor A1("P-1 Технический писатель")
+    actor A2("P-2 AI-оркестратор")
+    actor A3("P-3 Автоматизатор")
+    actor A4("P-4 RAG-архитектор")
+    systemBoundary "idea-to-spec-framework"
+        UC1("UC-1 Создать иерархию категорий Skill/Tag")
+        UC2("UC-2 Определить системный промпт")
+        UC3("UC-3 Задокументировать архитектуру агентов")
+        UC4("UC-4 Описать UX-триггеры доверия")
+        UC5("UC-5 Связать требования через трассировку")
     end
-    P1 --> UC1
+    A1 --> UC1
+    A2 --> UC2
+    A3 --> UC3
+    A4 --> UC4
+    A1 --> UC5

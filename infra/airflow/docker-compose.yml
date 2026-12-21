@@ -1,0 +1,141 @@
+# docker-compose.yml — стек Airflow+MLflow для оценки метрик eval (METRICS-0.5).
+#
+# Поднимает: PostgreSQL (метаданные Airflow), MLflow (трекинг) и Airflow
+# (init + webserver + scheduler). DAG — infra/airflow/dags/metrics_dag.py.
+#
+# Запуск (из infra/airflow):
+#   docker compose up airflow-init
+#   docker compose up -d postgres mlflow airflow-webserver airflow-scheduler
+#   docker compose exec airflow-scheduler airflow dags trigger metrics_dag
+name: itsf-metrics
+
+x-airflow-env: &airflow-env
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-airflow}:${POSTGRES_PASSWORD:-airflow}@postgres:5432/${POSTGRES_DB:-airflow}
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+  AIRFLOW__CORE__DAGS_FOLDER: /opt/itsf/infra/airflow/dags
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'False'
+  AIRFLOW__CORE__DAG_FILE_PROCESSOR_TIMEOUT: '120'
+  AIRFLOW__WEBSERVER__RBAC: 'True'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: itsf-metrics-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-airflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-airflow}
+      POSTGRES_DB: ${POSTGRES_DB:-airflow}
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', '${POSTGRES_USER:-airflow}']
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.16.0
+    container_name: itsf-metrics-mlflow
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - '5000'
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --default-artifact-root
+      - /mlflow/artifacts
+    volumes:
+      - mlflow-data:/mlflow
+    ports:
+      - '${MLFLOW_PORT:-5002}:5000'
+    restart: unless-stopped
+
+  airflow-init:
+    build:
+      context: ../..
+      dockerfile: infra/airflow/Dockerfile
+      args:
+        AIRFLOW_UID: '${AIRFLOW_UID:-1000}'
+    container_name: itsf-metrics-airflow-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *airflow-env
+      AIRFLOW_UID: '${AIRFLOW_UID:-1000}'
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        airflow db migrate
+        airflow users create \
+          --username admin --firstname Admin --lastname User \
+          --role Admin --email admin@example.com \
+          --password "${AIRFLOW_ADMIN_PASSWORD:-admin}" || echo "admin ready"
+    restart: on-failure
+
+  airflow-webserver:
+    build:
+      context: ../..
+      dockerfile: infra/airflow/Dockerfile
+      args:
+        AIRFLOW_UID: '${AIRFLOW_UID:-1000}'
+    container_name: itsf-metrics-airflow-webserver
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *airflow-env
+      AIRFLOW_UID: '${AIRFLOW_UID:-1000}'
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET_KEY:-please-change-me}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      ITSF_MLFLOW: '1'
+    volumes: &airflow-volumes
+      - ./dags:/opt/itsf/infra/airflow/dags:ro
+      - ./results:/opt/itsf/eval-results:rw
+      - ../../scripts:/opt/itsf/scripts:ro
+      - ../../eval:/opt/itsf/eval:ro
+      - ../../prompts:/opt/itsf/prompts:ro
+      - ../../templates:/opt/itsf/templates:ro
+      - ../../subagents:/opt/itsf/subagents:ro
+      - ../../methods:/opt/itsf/methods:ro
+      - ../../output:/opt/itsf/output:ro
+    ports:
+      - '${AIRFLOW_WEBSERVER_PORT:-8090}:8080'
+    command: webserver
+    restart: unless-stopped
+
+  airflow-scheduler:
+    build:
+      context: ../..
+      dockerfile: infra/airflow/Dockerfile
+      args:
+        AIRFLOW_UID: '${AIRFLOW_UID:-1000}'
+    container_name: itsf-metrics-airflow-scheduler
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *airflow-env
+      AIRFLOW_UID: '${AIRFLOW_UID:-1000}'
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      ITSF_MLFLOW: '1'
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes: *airflow-volumes
+    command: scheduler
+    restart: unless-stopped
+
+volumes:
+  postgres-db-volume:
+  mlflow-data:

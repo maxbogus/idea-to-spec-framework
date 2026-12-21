@@ -1,0 +1,5 @@
+# requirements.txt — Python-зависимости Airflow-образа (METRICS-0.5).
+# Airflow — из базового образа; здесь только недостающее: pyyaml (гейты/контракты),
+# mlflow-клиент (трекинг, soft-degradation в scripts/mlflow_tracker.py).
+pyyaml>=6
+mlflow>=2.16,<3

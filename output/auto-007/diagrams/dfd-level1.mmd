@@ -3,15 +3,15 @@ flowchart LR
     classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
     classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
     classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
-
-    User["Пользователь"]:::external
-    P1["1. Шаг 1"]:::process
-    P2["2. Шаг 2"]:::process
-    D1[("D1. Хранилище")]:::storage
-    Ext["Внешняя система"]:::external
-
-    User -->|"вход"| P1
-    P1 -->|"данные"| P2
-    P2 -->|"результат"| User
-    P2 -->|"запись"| D1
-    P2 -->|"вызов"| Ext
+    U1["P-1 Селекционер"]:::external
+    P1["API рекомендаций: геномная платформа → интерфейс"]:::process
+    P2["Обмен климатическими данными: интерфейс → климат-анализ"]:::process
+    P3["Проверка уникальности сортов: интерфейс → госреестр"]:::process
+    CLIM["Климатический анализ"]:::external
+    REG["Госреестр селекционных достижений"]:::external
+    U1 -->|"признаки и регионы"| P1
+    P1 -->|"рекомендации"| U1
+    P1 -->|"данные для обмена"| P2
+    P2 -->|"климатические риски"| CLIM
+    P2 -->|"данные для проверки"| P3
+    P3 -->|"уникальность сортов"| REG

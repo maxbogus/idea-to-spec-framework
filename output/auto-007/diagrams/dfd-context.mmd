@@ -1,20 +1,18 @@
 flowchart TB
-    %% Источник: personas.md + spec.md §6/§9. DFD уровень 0 (контекст).
+    %% Источник: personas.md + spec.md §5/§9. DFD уровень 0 (контекст).
     classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
     classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
     classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
-
-    User["Пользователь (P-?)"]:::external
-
-    subgraph System["Система (граница доверия)"]
+    U1["P-1 Селекционер"]:::external
+    subgraph System["Платформа анализа геномных данных"]
         style System fill:#e8f5e9,stroke:#1b5e20,stroke-width:3px
-        P0["0. Система"]:::process
-        D1[("D1. Хранилище")]:::storage
+        P0["0. Платформа анализа геномных данных"]:::process
     end
-
-    Ext["Внешняя система"]:::external
-
-    User -->|"вход"| P0
-    P0 -->|"выход"| User
-    P0 -->|"запись"| D1
-    P0 -->|"вызов"| Ext
+    CLIM["Климатический анализ"]:::external
+    REG["Госреестр селекционных достижений"]:::external
+    U1 -->|"признаки и регионы"| P0
+    P0 -->|"обоснованные рекомендации"| U1
+    P0 -->|"запрос рисков"| CLIM
+    CLIM -->|"климатические риски"| P0
+    P0 -->|"запрос проверки"| REG
+    REG -->|"уникальность сортов"| P0

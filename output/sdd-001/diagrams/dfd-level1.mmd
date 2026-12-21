@@ -1,0 +1,19 @@
+flowchart LR
+    %% Источник: spec.md §9. DFD уровень 1 (декомпозиция).
+    classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
+    classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+    classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    U1["P-1 Технический писатель"]:::external
+    P1["Presentation"]:::process
+    P2["Application"]:::process
+    P3["Domain"]:::process
+    P4["Infrastructure"]:::process
+    D1[("D1. output/sdd-001/")]:::storage
+    D2[("D2. diagrams/")]:::storage
+    U1 -->|"идея и требования"| P1
+    P1 -->|"запрос"| P2
+    P2 -->|"логика"| P3
+    P3 -->|"артефакты"| D1
+    P3 -->|"диаграммы"| D2
+    P2 -->|"инструменты"| P4
+    P3 -->|"результат"| U1

@@ -171,6 +171,7 @@ make skills-index          # regenerate skills/INDEX.md
 make check-run RUN=demo-001
 make check-runs            # all git-tracked runs
 make check-dor RUN=demo-001 # diagram set completeness (STRICT=1 — fail)
+make check-dor-runs        # same over every run (STRICT: a defect fails make check)
 make check-links RUN=demo-001 REPO=<project>  # "Commit / test" links → git and files
 make check-schemas         # role response schemas: prompts/schemas.yaml ↔ prompts ↔ eval
 make check-artifact-contract # artifact contract: template columns ↔ role responses
@@ -189,6 +190,10 @@ make eval-target FILTER="mode=chat"
 make eval-compare MODELS="qwen3:8b qwen2.5:7b"
 make taskhub-export RUN=auto-001 DEST=<project>/docs/backlog/itsf-auto-001
 make lint-py               # ruff + mypy
+make metrics-readme        # refresh README "Eval metrics" from latest eval report
+make check-metrics-readme  # README metrics block is fresh
+make metrics-log           # log eval metrics to MLflow (soft-degradation)
+make metrics-selftest      # MLflow tracker self-test
 ```
 
 ## Prompt eval
@@ -201,6 +206,37 @@ make lint-py               # ruff + mypy
 - `make eval` — real run; the report goes to `docs/evaluation/`.
 - Model failures are recorded as `xfail(strict=True)`, not masked.
 - Analysis of findings — `docs/evaluation/README.md`, `prompts/ledger/`.
+
+## Eval metrics (accuracy and prompt hits)
+
+Refreshed before every push by `make metrics-readme` from the latest eval report
+(`docs/evaluation/eval-<tag>.json`, via `scripts/summarize_eval.py`). Metrics are
+reused from the mock: contract-hit precision/recall/F1, PR-AUC, drift (PSI) and
+prompt-version regression, A/B power planning (MDE/CUPED).
+
+`make check-metrics-readme` fails when the block is stale. `make metrics-log`
+sends the same report to MLflow (soft-degradation: prints the metrics JSON and
+does not fail without the package); `make metrics-airflow-up` /
+`metrics-airflow-trigger` / `metrics-airflow-down` run the metrics DAG from
+`infra/airflow/`.
+
+<!-- METRICS:START -->
+> Refreshed by `make metrics-readme` from the latest eval report.
+> Numbers are measured, not placeholders.
+
+| Metric | Value |
+|---|---|
+| Cases | 44 |
+| Passed / failed | 42 / 2 |
+| Hit rate (pass_rate) | 95.5% |
+| Contract precision | 100.0% |
+| Recall | 98.3% |
+| F1 | 99.1% |
+| PR-AUC (proxy) | 0.5189 |
+| Fact discipline | 7/8 (87.5%) |
+| Role-boundary violations | 0 |
+| Mode violations | 0 |
+<!-- METRICS:END -->
 
 ## End-to-end run (e2e)
 
@@ -215,6 +251,26 @@ make lint-py               # ruff + mypy
   is skipped if there is no neighboring `taskhub` checkout: the package is public and
   must not pull the tracker into dependencies.
 
+## Diagram completeness (DoR)
+
+- `make run RUN=<id> IDEA="..."` (the machine pipeline) derives diagrams from the
+  run artifacts: `scripts/idea_to_spec/diagram_builder.py` builds `.mmd`/`.bpmn`
+  from `use-cases.md` (use-case, sequence, bpmn-process, activity), `spec.md` §9
+  (c4-context/container/component, dfd-context/level1), `spec.md` §6 (er),
+  `cjm.md` (cjm) and `plan.json` (gantt, dependency-graph). Nodes come from IDs —
+  a diagram that cannot be derived is not built.
+- Diagrams without a source (`er`, `dfd-level2`, `dfd-level3`, `c4-deployment`,
+  `gantt`, `dependency-graph`) are declared `not_applicable` with a reason in
+  `run-report.md` §«Пакеты диаграмм»; the scaffold stub is removed.
+- `make check-dor RUN=<id> [PROFILE=<p>] [STRICT=1]` — completeness report; a
+  stub (a copy of `templates/<name>.mmd`) counts as missing. Profiles: `base`,
+  `full`, `startup`, `enterprise`, `ai`, `china`. Profile `auto` order: an
+  explicit declaration in `run-report.md` §DoR (`| Профиль | full |`); otherwise
+  a full-tier marker (`dfd-*`, `c4-component`, `c4-deployment`, `bpmn-process`,
+  `activity`, `gantt`) → `full`, packs only → `base+packs`, nothing → `base`.
+- `make check-dor-runs` — the same check over every run (STRICT: a defect fails
+  `make check`); a fresh scaffold is skipped.
+
 ## Invariants
 
 - **A fact without a source is not a fact.** The unconfirmed is marked as a
@@ -223,7 +279,9 @@ make lint-py               # ruff + mypy
   does not contain role field names.
 - **Reference material is not sent along with the model request** (glossary, gate
   checklists, orchestrator guide).
-- **A diagram is derived.** Nodes are built from artifact IDs.
+- **A diagram is derived.** Nodes are built from artifact IDs; the machine run
+  builds them from artifacts (`scripts/idea_to_spec/diagram_builder.py`), and
+  `check-dor-runs` fails on a template stub.
 - **A skill is a self-contained directory.** `skills/<name>/SKILL.md` with
   frontmatter and `references/`; there are no external playbooks or the
   agent's personal configuration.

@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import tarfile
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -86,3 +87,39 @@ def test_sdist_keeps_everything_the_wheel_needs(sdist_members: set[str]) -> None
         "sdist не содержит каталогов, которые требует force-include колеса: "
         + ", ".join(sorted(missing))
     )
+
+
+@pytest.fixture(scope="module")
+def wheel_members(tmp_path_factory: pytest.TempPathFactory) -> set[str]:
+    """Собрать колесо и вернуть имена файлов архива."""
+
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv не установлен — собрать колесо нечем")
+    out = tmp_path_factory.mktemp("wheel")
+    completed = subprocess.run(
+        [uv, "build", "--wheel", "-o", str(out)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    archives = sorted(out.glob("*.whl"))
+    assert len(archives) == 1, f"ожидалось одно колесо, найдено: {archives}"
+    with zipfile.ZipFile(archives[0]) as wheel:
+        return set(wheel.namelist())
+
+
+def test_infra_is_in_default_exclude() -> None:
+    """`infra` (Airflow-стек) — dev-инструмент, исключён из экспорта/пакета."""
+
+    assert "infra" in DEFAULT_EXCLUDE
+
+
+def test_wheel_excludes_infra(wheel_members: set[str]) -> None:
+    """Колесо не уносит `infra/` — это dev-инструмент, а не содержимое пакета."""
+
+    leaked = sorted(name for name in wheel_members if name.startswith("infra/"))
+    assert not leaked, "колесо уносит infra/: " + ", ".join(leaked[:5])

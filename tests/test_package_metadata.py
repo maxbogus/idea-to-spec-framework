@@ -49,7 +49,10 @@ def test_readme_is_shipped_as_long_description(metadata: str) -> None:
     assert "Description-Content-Type: text/markdown" in metadata
     body = metadata.split("\n\n", 1)[-1]
     assert body.strip(), "длинное описание пустое — страница PyPI будет без README"
-    assert "идея" in body.lower() or "спецификац" in body.lower()
+    # README переведён на английский (`docs(readme): translate to English`) —
+    # принимаем и русские, и английский маркеры темы «идея → спецификация».
+    lowered = body.lower()
+    assert any(word in lowered for word in ("идея", "спецификац", "specification"))
 
 
 def test_project_urls_are_declared(metadata: str) -> None:

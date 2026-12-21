@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from list_runs import NoRunsError, discover_runs
+from list_runs import NoRunsError, _populated, discover_runs
 
 
 def _write_run(root: Path, run_id: str) -> None:
@@ -92,6 +92,49 @@ def test_fresh_scaffold_is_skipped(tmp_path: Path) -> None:
     _git(tmp_path, "init")
     _write_run(tmp_path, "tracked-001")
     _write_run(tmp_path, "fresh-002")
+    _git(tmp_path, "add", "tracked-001")
+
+    assert discover_runs(tmp_path) == ["tracked-001"]
+
+
+def _write_template_report(run: Path) -> None:
+    """Записать шаблонный run-report.md (свежий scaffold: «Модель | —»)."""
+    (run / "diagrams").mkdir(parents=True, exist_ok=True)
+    text = """## Метрики прогона
+
+| Метрика | Значение | Источник |
+|---|---|---|
+| Модель | — | конфиг прогона |
+"""
+    (run / "run-report.md").write_text(text, encoding="utf-8")
+
+
+def test_scaffold_template_report_is_not_populated(tmp_path: Path) -> None:
+    """Свежий scaffold (строка «Модель | —») — не заполненный прогон."""
+    run = tmp_path / "fresh-003"
+    _write_template_report(run)
+
+    assert not _populated(run)
+
+
+def test_filled_model_row_is_populated(tmp_path: Path) -> None:
+    """Строка «Модель» с реальным значением — заполненный прогон."""
+    run = tmp_path / "ready-003"
+    (run / "diagrams").mkdir(parents=True)
+    (run / "run-report.md").write_text(
+        "| Модель | Ollama qwen3:8b | конфиг прогона |", encoding="utf-8"
+    )
+
+    assert _populated(run)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git недоступен")
+def test_scaffold_with_template_report_is_skipped(tmp_path: Path) -> None:
+    """Свежий scaffold с шаблонным run-report не попадает в список прогонов."""
+    _git(tmp_path, "init")
+    _write_run(tmp_path, "tracked-001")
+    fresh = tmp_path / "fresh-004"
+    _write_template_report(fresh)
     _git(tmp_path, "add", "tracked-001")
 
     assert discover_runs(tmp_path) == ["tracked-001"]

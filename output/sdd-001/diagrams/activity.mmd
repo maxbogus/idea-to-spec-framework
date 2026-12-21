@@ -1,0 +1,8 @@
+flowchart TD
+    %% Источник: use-cases.md (UC-3) — ключевой поток
+    Start((Начало)) --> Scan["Сканирование базы знаний"]
+    Scan --> Classify["Классификация"]
+    Classify --> Cluster["Кластеризация"]
+    Cluster --> Templates["Применение шаблонов"]
+    Templates --> Draft["Черновики организации хранилища"]
+    Draft --> End((Конец))

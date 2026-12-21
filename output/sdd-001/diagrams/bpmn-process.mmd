@@ -1,0 +1,8 @@
+flowchart LR
+    %% Источник: use-cases.md (UC-3) + spec.md §9. Приближение BPMN.
+    Start((Начало)) --> Scan["Сканирование базы знаний"]
+    Scan --> Classify["Классификация контента"]
+    Classify --> Cluster["Кластеризация"]
+    Cluster --> Templates["Шаблоны реструктуризации"]
+    Templates --> Draft["Черновики организации хранилища"]
+    Draft --> End((Конец))

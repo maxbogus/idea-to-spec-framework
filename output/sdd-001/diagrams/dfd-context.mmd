@@ -1,0 +1,21 @@
+flowchart TB
+    %% Источник: personas.md + spec.md §9. DFD уровень 0 (контекст).
+    classDef external fill:#e1f5ff,stroke:#0277bd,stroke-width:2px
+    classDef process fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+    classDef storage fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    U1["P-1 Технический писатель"]:::external
+    U3["P-3 Автоматизатор"]:::external
+    subgraph System["idea-to-spec-framework"]
+        style System fill:#e8f5e9,stroke:#1b5e20,stroke-width:3px
+        P0["0. idea-to-spec-framework"]:::process
+        D1[("D1. output/sdd-001/")]:::storage
+        D2[("D2. diagrams/")]:::storage
+    end
+    LLM["Ollama qwen3:8b"]:::external
+    U1 -->|"онтология Skill/Tag"| P0
+    U3 -->|"запрос рефакторинга"| P0
+    P0 -->|"артефакты и диаграммы"| U1
+    P0 -->|"черновики хранилища"| U3
+    P0 -->|"вызов ролей"| LLM
+    P0 -->|"артефакты"| D1
+    P0 -->|"диаграммы"| D2

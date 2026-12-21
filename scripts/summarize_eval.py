@@ -18,6 +18,21 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from idea_to_spec.json_output import emit  # noqa: E402
+from idea_to_spec.metrics import (  # noqa: E402
+    PSI_DRIFT_THRESHOLD,
+    f1_score,
+    pr_auc,
+    precision,
+    psi,
+    recall,
+    vintage_roll_rate,
+)
+
 #: Маркеры, которыми помечают неподтверждённое утверждение.
 DISCIPLINE_MARKERS = ("допущение", "гипотеза", "требует проверки", "прогноз")
 
@@ -109,6 +124,28 @@ def _mode_violated(mode_check: str, output: str) -> bool:
     return False
 
 
+def _contract_counts(contract: dict[str, Any], lower: str) -> tuple[int, int, int, int]:
+    """TP/FN/FP/TN попадания в контракт кейса.
+
+    relevant = must_contain (обязательные пункты), retrieved = что модель
+    выдала, включая запрещённое (must_not_contain present).
+
+    Args:
+        contract: Контракт кейса.
+        lower: Текст ответа в нижнем регистре.
+
+    Returns:
+        Кортеж (tp, fn, fp, tn).
+    """
+    required = [str(needle) for needle in (contract.get("must_contain") or [])]
+    forbidden = [str(needle) for needle in (contract.get("must_not_contain") or [])]
+    tp = sum(1 for needle in required if needle.lower() in lower)
+    fn = len(required) - tp
+    fp = sum(1 for needle in forbidden if needle.lower() in lower)
+    tn = len(forbidden) - fp
+    return tp, fn, fp, tn
+
+
 def summarize(report_path: Path) -> dict[str, Any]:
     """Посчитать сводные метрики по отчёту promptfoo.
 
@@ -134,6 +171,12 @@ def summarize(report_path: Path) -> dict[str, Any]:
     discipline_marked = 0
     boundary_violations: list[str] = []
     mode_violations: list[str] = []
+    item_tp = 0
+    item_fp = 0
+    item_fn = 0
+    item_tn = 0
+    pr_scores: list[float] = []
+    pr_labels: list[bool] = []
 
     for result in results:
         vars_block = result.get("vars") or {}
@@ -161,8 +204,24 @@ def summarize(report_path: Path) -> dict[str, Any]:
         if _mode_violated(str(contract.get("mode_check") or ""), output):
             mode_violations.append(case_id)
 
+        # Попадание в контракт как IR-классификация: relevant = must_contain,
+        # retrieved = всё, что модель выдала (включая запрещённое).
+        case_tp, case_fn, case_fp, case_tn = _contract_counts(contract, lower)
+        item_tp += case_tp
+        item_fn += case_fn
+        item_fp += case_fp
+        item_tn += case_tn
+        case_items = case_tp + case_fn + case_fp + case_tn
+        if case_items:
+            compliance = (case_tp + case_tn) / case_items
+            pr_scores.append(1.0 - compliance)
+            pr_labels.append(not bool(result.get("success")))
+
     total = len(results)
     passed = sum(passed_by_scenario.values())
+    prec = precision(item_tp, item_fp)
+    rec = recall(item_tp, item_fn)
+    case_pr_auc = pr_auc(pr_scores, pr_labels) if pr_scores else 0.0
 
     return {
         "report": str(report_path),
@@ -170,6 +229,11 @@ def summarize(report_path: Path) -> dict[str, Any]:
         "passed": passed,
         "failed": total - passed,
         "pass_rate": round(passed / total, 4) if total else 0.0,
+        "precision": round(prec, 4),
+        "recall": round(rec, 4),
+        "f1": round(f1_score(prec, rec), 4),
+        "item_counts": {"tp": item_tp, "fp": item_fp, "fn": item_fn, "tn": item_tn},
+        "pr_auc": round(case_pr_auc, 4),
         "by_scenario": {
             scenario: {
                 "total": by_scenario[scenario],
@@ -180,12 +244,134 @@ def summarize(report_path: Path) -> dict[str, Any]:
         "fact_discipline": {
             "required_cases": discipline_required,
             "marked": discipline_marked,
-            "rate": round(discipline_marked / discipline_required, 4) if discipline_required else 0.0,
+            "rate": round(discipline_marked / discipline_required, 4)
+            if discipline_required
+            else 0.0,
         },
         "boundary_violations": boundary_violations,
         "mode_violations": mode_violations,
         "failed_cases": failures,
     }
+
+
+def _load_results(report_path: Path) -> list[dict[str, Any]]:
+    """Загрузить результаты отчёта promptfoo (без пустого списка).
+
+    Args:
+        report_path: Путь к JSON-отчёту.
+
+    Returns:
+        Список результатов.
+
+    Raises:
+        ValueError: Если результатов нет.
+    """
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    results = _results(payload)
+    if not results:
+        raise ValueError(f"В отчёте нет результатов: {report_path}")
+    return results
+
+
+def _case_pass_map(report_path: Path) -> dict[str, bool]:
+    """Собрать карту «кейс → прошёл ли» для сравнения версий.
+
+    Args:
+        report_path: Путь к JSON-отчёту.
+
+    Returns:
+        Словарь id кейса → success.
+    """
+    mapping: dict[str, bool] = {}
+    for result in _load_results(report_path):
+        vars_block = result.get("vars") or {}
+        mapping[str(vars_block.get("id", "?"))] = bool(result.get("success"))
+    return mapping
+
+
+def _compliance_buckets(report_path: Path) -> list[float]:
+    """Распределение кейсов по корзинам доли выполненных пунктов контракта.
+
+    Args:
+        report_path: Путь к JSON-отчёту.
+
+    Returns:
+        Четыре счётчика (корзины [0,0.25), [0.25,0.5), [0.5,0.75), [0.75,1.0]).
+    """
+    buckets: list[float] = [0.0, 0.0, 0.0, 0.0]
+    for result in _load_results(report_path):
+        vars_block = result.get("vars") or {}
+        contract = _contract_of(vars_block)
+        lower = _output_of(result).lower()
+        tp, fn, fp, tn = _contract_counts(contract, lower)
+        total = tp + fn + fp + tn
+        if not total:
+            continue
+        satisfied = tp + tn
+        index = min(int(satisfied / total * 4), 3)
+        buckets[index] += 1.0
+    return buckets
+
+
+def compare_reports(baseline_path: Path, current_path: Path) -> dict[str, Any]:
+    """Сравнить два прогона: дрейф PSI и регрессию версий промптов.
+
+    Args:
+        baseline_path: Отчёт базовой (прошлой) версии.
+        current_path: Отчёт текущей версии.
+
+    Returns:
+        Словарь ``baseline``, ``current``, ``psi``, ``drift``, ``regression``.
+    """
+    baseline_buckets = _compliance_buckets(baseline_path)
+    current_buckets = _compliance_buckets(current_path)
+    psi_value = (
+        psi(baseline_buckets, current_buckets)
+        if sum(baseline_buckets) > 0 and sum(current_buckets) > 0
+        else 0.0
+    )
+    regression = vintage_roll_rate(_case_pass_map(baseline_path), _case_pass_map(current_path))
+    return {
+        "baseline": str(baseline_path),
+        "current": str(current_path),
+        "psi": round(psi_value, 4),
+        "drift": psi_value > PSI_DRIFT_THRESHOLD,
+        "regression": regression,
+    }
+
+
+def role_item_metrics(report_path: Path) -> dict[str, dict[str, float]]:
+    """Метрики попадания в контракт по ролям (precision/recall/F1).
+
+    Args:
+        report_path: Путь к JSON-отчёту.
+
+    Returns:
+        Словарь роль → {precision, recall, f1}.
+    """
+    totals: dict[str, list[int]] = {}
+    for result in _load_results(report_path):
+        vars_block = result.get("vars") or {}
+        role = str(vars_block.get("role") or vars_block.get("scenario") or "?")
+        contract = _contract_of(vars_block)
+        lower = _output_of(result).lower()
+        tp, fn, fp, tn = _contract_counts(contract, lower)
+        accumulator = totals.setdefault(role, [0, 0, 0, 0])
+        accumulator[0] += tp
+        accumulator[1] += fn
+        accumulator[2] += fp
+        accumulator[3] += tn
+    metrics_by_role: dict[str, dict[str, float]] = {}
+    for role, counts in sorted(totals.items()):
+        tp, fn, fp, _tn = counts
+        role_precision = precision(tp, fp)
+        role_recall = recall(tp, fn)
+        metrics_by_role[role] = {
+            "precision": round(role_precision, 4),
+            "recall": round(role_recall, 4),
+            "f1": round(f1_score(role_precision, role_recall), 4),
+        }
+    return metrics_by_role
 
 
 def render(summary: dict[str, Any]) -> str:
@@ -215,6 +401,9 @@ def render(summary: dict[str, Any]) -> str:
             "Метрики качества промптов:",
             f"  Дисциплина факт/гипотеза: {discipline['marked']}/{discipline['required_cases']} "
             f"({discipline['rate']:.1%}) — изобретённое помечено",
+            f"  Попадание в контракт:    P={summary['precision']:.1%} "
+            f"R={summary['recall']:.1%} F1={summary['f1']:.1%}",
+            f"  PR-AUC (прокси по контракту): {summary['pr_auc']:.4f}",
             f"  Нарушений границ ролей:  {len(summary['boundary_violations'])} (цель: 0)",
             f"  Нарушений режима:        {len(summary['mode_violations'])} (цель: 0)",
         ]
@@ -244,17 +433,26 @@ def main() -> int:
     Returns:
         0 — сводка построена; 1 — ошибка разбора.
     """
-    if len(sys.argv) < 2:
-        print("Использование: summarize_eval.py <путь к JSON-отчёту>")
+    argv = sys.argv[1:]
+    want_json = "--json" in argv
+    positional = [arg for arg in argv if arg != "--json"]
+    if not positional:
+        print("Использование: summarize_eval.py <путь к JSON-отчёту> [--json]")
         return 1
 
-    report_path = Path(sys.argv[1])
+    report_path = Path(positional[0])
     try:
         summary = summarize(report_path)
     except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        if want_json:
+            emit(ok=False, problems=[f"Не удалось разобрать отчёт: {exc}"], details={})
+            return 1
         print(f"[FAIL] Не удалось разобрать отчёт: {exc}")
         return 1
 
+    if want_json:
+        emit(ok=True, problems=[], details=summary)
+        return 0
     print(render(summary))
     return 0
 

@@ -56,13 +56,18 @@ def _git_runs(root: Path) -> list[str]:
     return sorted({line.split("/", 1)[0] for line in listed.stdout.splitlines() if line.strip()})
 
 
+#: Значения-заглушки в таблице метрик: свежий scaffold оставляет «—».
+_PLACEHOLDER_VALUES = frozenset({"", "-", "—", "–"})
+
+
 def _populated(path: Path) -> bool:
     """Отличить заполненный прогон от свежего чертежа.
 
     Свежий `make scaffold` содержит шаблонные файлы и по определению не
     проходит `check_run`; если считать его прогоном, `make check` падает сразу
     после scaffold. Заполненный прогон выдаёт себя рендером диаграмм или
-    таблицей метрик в `run-report.md`.
+    строкой «Модель» с реальным значением в таблице метрик `run-report.md`
+    (у шаблона там заглушка «—»).
     """
 
     if list((path / "diagrams").glob("*.png")):
@@ -70,7 +75,11 @@ def _populated(path: Path) -> bool:
     report = path / "run-report.md"
     if not report.is_file():
         return False
-    return "| Модель |" in report.read_text(encoding="utf-8")
+    for line in report.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and cells[0] == "Модель":
+            return cells[1] not in _PLACEHOLDER_VALUES
+    return False
 
 
 def discover_runs(root: Path) -> list[str]:

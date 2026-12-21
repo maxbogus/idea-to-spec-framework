@@ -1,14 +1,15 @@
 C4Component
-  title C3 — Component: <название контейнера>
-
-  Container(client, "Клиент", "Интерфейс.", "Web")
-
-  System_Boundary(api_boundary, "API") {
-    Component(svc, "Сервис", "Что делает.", "Python")
-    ComponentDb(repo, "Репозиторий", "Данные.", "Postgres")
+  title C3 — Component: Платформа анализа геномных данных
+  Container(ui, "Клиентский интерфейс", "Рекомендации для селекционеров", "Web")
+  System_Boundary(gen_boundary, "Платформа анализа геномных данных") {
+    Component(analysis, "Обработка и анализ генотипических данных", "Анализ геномных данных", "Python")
+    Component(rec, "Формирование рекомендаций", "Приоритеты признаков", "Python")
+    Component(clim, "Климатический анализ", "Интеграция климатических данных", "Python")
   }
-
-  Rel(client, svc, "Вызывает", "HTTPS")
-  Rel(svc, repo, "Читает / пишет", "SQL")
-
+  System_Ext(registry, "Госреестр селекционных достижений", "Проверка уникальности сортов")
+  Rel(ui, analysis, "Запрос анализа", "HTTPS")
+  Rel(analysis, rec, "Данные анализа", "internal")
+  Rel(rec, clim, "Запрос климатических рисков", "HTTPS")
+  Rel(rec, registry, "Проверка уникальности", "HTTPS")
+  Rel(rec, ui, "Рекомендации", "HTTPS")
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")

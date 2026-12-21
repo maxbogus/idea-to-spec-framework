@@ -1,0 +1,16 @@
+C4Component
+  title C3 — Component: Application
+  Container(presentation, "Presentation", "Vite, Markdown, mmdc", "Web")
+  System_Boundary(app_boundary, "Application") {
+    Component(orchestrator, "Оркестратор", "idea-to-spec-framework orchestrator", "Python")
+    Component(scaffold, "Scaffold", "scaffold-run.sh", "Bash")
+    Component(render, "Render", "render-diagrams.sh", "Bash")
+    Component(check, "Check", "check_run / check_dor", "Python")
+  }
+  System_Ext(llm, "Ollama qwen3:8b", "Локальная LLM")
+  Rel(presentation, orchestrator, "Запросы", "internal")
+  Rel(orchestrator, scaffold, "Каркас прогона", "internal")
+  Rel(orchestrator, render, "Рендер диаграмм", "internal")
+  Rel(orchestrator, check, "Проверка", "internal")
+  Rel(orchestrator, llm, "Вызов ролей", "HTTP")
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")

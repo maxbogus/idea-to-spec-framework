@@ -68,7 +68,7 @@ DATA_DIR = "_itsf"
 #: той же причине: каталог ``plan`` лежит в корне, а ``force-include`` тянет
 #: только перечисленные каталоги. Исключение держит экспорт и колесо
 #: паритетными: потребитель получает одно и то же дерево в обоих случаях.
-DEFAULT_EXCLUDE: tuple[str, ...] = (".github", "plan")
+DEFAULT_EXCLUDE: tuple[str, ...] = (".github", "plan", "infra")
 
 #: Манифест, который пишется в целевой каталог.
 MANIFEST_NAME = ".export-manifest.json"

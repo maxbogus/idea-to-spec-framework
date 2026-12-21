@@ -22,6 +22,7 @@ from check_dor import (
     load_applicability,
     main,
     pack_diagrams,
+    resolve_profile,
     stub_reason,
 )
 from idea_to_spec.paths import REPO_ROOT
@@ -152,7 +153,7 @@ def test_plan_without_not_applicable_key_is_reported(tmp_path: Path) -> None:
 def test_old_run_without_plan_keeps_presence_rule(tmp_path: Path) -> None:
     """Старый прогон без блока: все диаграммы применимы, поведение прежнее."""
     run = tmp_path / "run"
-    _write_run(run, (*BASE_DIAGRAMS, "er"))
+    _write_run(run, (*BASE_DIAGRAMS, "dfd-level1"))
     _write_plan(run, None)
 
     problems = check_dor(run)
@@ -239,7 +240,7 @@ def test_png_without_source_is_flagged(tmp_path: Path) -> None:
 def test_strict_returns_nonzero(tmp_path: Path) -> None:
     """Без STRICT отчёт не роняет гейт, со STRICT — роняет."""
     run = tmp_path / "run"
-    _write_run(run, (*BASE_DIAGRAMS, "er"))
+    _write_run(run, (*BASE_DIAGRAMS, "dfd-level1"))
 
     assert main([str(run)]) == 0
     assert main([str(run), "--strict"]) == 1
@@ -283,3 +284,81 @@ def test_unknown_pack_name_is_a_key_error() -> None:
     """Опечатка в имени пака не проходит молча."""
     with pytest.raises(KeyError):
         pack_diagrams("aii")
+
+
+def _write_dor_profile(run: Path, value: str) -> None:
+    """Записать run-report.md с таблицей DoR и объявленным профилем."""
+    text = f"""# Run report
+
+## DoR
+
+| Проверка | Результат |
+|---|---|
+| Профиль | {value} |
+"""
+    (run / "run-report.md").write_text(text, encoding="utf-8")
+
+
+def test_declared_profile_overrides_auto(tmp_path: Path) -> None:
+    """Явный профиль в DoR важнее эвристики auto (маркер расширения не важен)."""
+    run = tmp_path / "run"
+    _write_run(run, (*BASE_DIAGRAMS, "dfd-level1"))
+    _write_dor_profile(run, "base")
+
+    assert resolve_profile(run, "auto") == (BASE_DIAGRAMS, "base")
+    assert check_dor(run) == []
+
+
+def test_declared_profile_normalizes_backticks(tmp_path: Path) -> None:
+    """Профиль в обратных кавычках с пояснением читается как имя (как auto-004)."""
+    run = tmp_path / "run"
+    _write_run(run, BASE_DIAGRAMS)
+    _write_dor_profile(run, "`full` (`make check-dor RUN=x PROFILE=full STRICT=1`)")
+
+    assert resolve_profile(run, "auto") == (FULL_DIAGRAMS, "full")
+    assert any("dfd-level1" in problem for problem in check_dor(run))
+
+
+def test_declared_full_requires_full(tmp_path: Path) -> None:
+    """Прогон объявил full — ожидается полный набор."""
+    run = tmp_path / "run"
+    _write_run(run, BASE_DIAGRAMS)
+    _write_dor_profile(run, "full")
+
+    problems = check_dor(run)
+    assert any("dfd-level1" in problem for problem in problems)
+
+
+def test_unknown_declared_profile_is_flagged(tmp_path: Path) -> None:
+    """Неизвестный профиль в DoR — проблема, а не тихий откат к auto."""
+    run = tmp_path / "run"
+    _write_run(run, BASE_DIAGRAMS)
+    _write_dor_profile(run, "bogus")
+
+    assert any("неизвестный профиль" in problem for problem in check_dor(run))
+
+
+def test_auto_base_plus_packs_is_not_full(tmp_path: Path) -> None:
+    """База + паки (без маркера расширения) — не full; паки необязательны."""
+    run = tmp_path / "run"
+    _write_run(run, (*BASE_DIAGRAMS, "state"))
+
+    assert resolve_profile(run, "auto") == (BASE_DIAGRAMS, "base+packs")
+    assert check_dor(run) == []
+
+
+def test_auto_single_er_does_not_force_full(tmp_path: Path) -> None:
+    """Одиночный er/dependency-graph не поднимает прогон до full."""
+    run = tmp_path / "run"
+    _write_run(run, (*BASE_DIAGRAMS, "er"))
+
+    assert resolve_profile(run, "auto") == (BASE_DIAGRAMS, "base")
+    assert check_dor(run) == []
+
+
+def test_auto_marker_forces_full(tmp_path: Path) -> None:
+    """Маркер расширенного уровня (dfd-level1) — профиль full."""
+    run = tmp_path / "run"
+    _write_run(run, (*BASE_DIAGRAMS, "dfd-level1"))
+
+    assert resolve_profile(run, "auto") == (FULL_DIAGRAMS, "full")

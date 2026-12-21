@@ -140,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         f"run: {args.run} — ролей {ok_roles}/{len(run.results)}, "
         f"гейтов passed {passed_gates}/{len(run.journal)}, файлов {len(run.written)}"
     )
+    diagrams = [name for name in run.written if name.endswith((".mmd", ".bpmn"))]
+    print(f"run: диаграмм {len(diagrams)}")
     print(f"run: отчёт {run_dir / 'run-report.md'}")
     return 0
 

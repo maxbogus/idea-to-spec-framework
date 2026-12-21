@@ -8,13 +8,17 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from idea_to_spec.paths import EVAL_CASES_FILE
-from summarize_eval import summarize
+from summarize_eval import compare_reports, summarize
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _case(case_id: str) -> dict[str, Any]:
@@ -140,3 +144,96 @@ def test_summary_requires_results(tmp_path: Path) -> None:
     report.write_text(json.dumps({"results": {"results": []}}), encoding="utf-8")
     with pytest.raises(ValueError):
         summarize(report)
+
+
+def _synth_result(
+    case_id: str,
+    output: str,
+    success: bool,
+    *,
+    scenario: str = "SYN",
+    must_contain: list[str] | None = None,
+    must_not_contain: list[str] | None = None,
+) -> dict[str, Any]:
+    """Собрать результат отчёта с заданным контрактом must_contain/must_not_contain."""
+    contract = {
+        "id": case_id,
+        "scenario": scenario,
+        "must_contain": must_contain or [],
+        "must_not_contain": must_not_contain or [],
+    }
+    return {
+        "vars": {
+            "id": case_id,
+            "scenario": scenario,
+            "contract": json.dumps(contract, ensure_ascii=False),
+        },
+        "response": {"output": output},
+        "success": success,
+    }
+
+
+def test_item_metrics_precision_recall_f1(tmp_path: Path) -> None:
+    """Попадание в контракт как IR-классификация: TP/FP/FN/TN → P/R/F1."""
+    results = [
+        _synth_result("C1", "A B", True, must_contain=["A", "B"], must_not_contain=["X"]),
+        _synth_result("C2", "A X", False, must_contain=["A", "B"], must_not_contain=["X"]),
+    ]
+    summary = summarize(_write_report(tmp_path, results))
+    assert summary["item_counts"] == {"tp": 3, "fp": 1, "fn": 1, "tn": 1}
+    assert summary["precision"] == pytest.approx(0.75)
+    assert summary["recall"] == pytest.approx(0.75)
+    assert summary["f1"] == pytest.approx(0.75)
+
+
+def test_pr_auc_is_bounded(tmp_path: Path) -> None:
+    """PR-AUC-прокси по доле выполненных пунктов контракта лежит в [0, 1]."""
+    results = [
+        _synth_result("C1", "A B", True, must_contain=["A", "B"], must_not_contain=["X"]),
+        _synth_result("C2", "X", False, must_contain=["A"], must_not_contain=["X"]),
+    ]
+    summary = summarize(_write_report(tmp_path, results))
+    assert 0.0 <= summary["pr_auc"] <= 1.0
+
+
+def test_json_flag_emits_machine_envelope(tmp_path: Path) -> None:
+    """`--json` отдаёт конверт `{schema_version, ok, problems, details}`."""
+    report = _write_report(tmp_path, [_synth_result("C1", "A", True, must_contain=["A"])])
+    completed = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "summarize_eval.py"), str(report), "--json"],
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT,
+        timeout=120,
+        check=False,
+    )
+    payload = json.loads(completed.stdout)
+    assert payload["schema_version"] == "1"
+    assert payload["ok"] is True
+    assert payload["details"]["total"] == 1
+
+
+def test_compare_reports_psi_and_regression(tmp_path: Path) -> None:
+    """Сравнение двух прогонов: PSI ≥ 0 и roll_rate = доля регрессий."""
+    base_dir = tmp_path / "base"
+    cur_dir = tmp_path / "cur"
+    base_dir.mkdir()
+    cur_dir.mkdir()
+    baseline = _write_report(
+        base_dir,
+        [
+            _synth_result("C1", "A B", True, must_contain=["A", "B"]),
+            _synth_result("C2", "A B", True, must_contain=["A", "B"]),
+        ],
+    )
+    current = _write_report(
+        cur_dir,
+        [
+            _synth_result("C1", "A B", True, must_contain=["A", "B"]),
+            _synth_result("C2", "", False, must_contain=["A", "B"]),
+        ],
+    )
+    result = compare_reports(baseline, current)
+    assert result["psi"] >= 0.0
+    assert result["regression"]["regressed"] == 1
+    assert result["regression"]["roll_rate"] == pytest.approx(0.5)

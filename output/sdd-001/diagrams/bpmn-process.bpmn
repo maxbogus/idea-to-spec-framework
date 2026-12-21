@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_sdd001" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_KnowledgeRefactor" isExecutable="false" name="Рефакторинг базы знаний">
+    <bpmn:startEvent id="StartEvent_1" name="Запуск рефакторинга">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="Task_Scan" name="Сканирование базы знаний">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Classify" name="Классификация контента">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Cluster" name="Кластеризация">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Templates" name="Шаблоны реструктуризации">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Draft" name="Черновики организации хранилища">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="EndEvent_1" name="Черновики сформированы">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Scan"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Scan" targetRef="Task_Classify"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Classify" targetRef="Task_Cluster"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Cluster" targetRef="Task_Templates"/>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Templates" targetRef="Task_Draft"/>
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Draft" targetRef="EndEvent_1"/>
+  </bpmn:process>
+</bpmn:definitions>
