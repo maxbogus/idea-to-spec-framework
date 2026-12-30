@@ -22,7 +22,7 @@ OLLAMA_TAG ?= $(subst :,-,$(OLLAMA_MODEL))
 LLAMACPP_PORT ?= 8080
 LLAMACPP_URL ?= http://localhost:$(LLAMACPP_PORT)
 LLAMACPP_MODEL ?= qwen3:8b
-LLAMACPP_TAG ?= $(subst :,-,$(LLAMACPP_MODEL))
+LLAMACPP_TAG ?= $(subst :,-,$(LLAMACPP_MODEL))-llamacpp
 LLAMACPP_CTX ?= 16384
 LLAMACPP_BIN ?= llama-server
 LLAMACPP_MODEL_PATH ?=
@@ -391,7 +391,7 @@ eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-
 		ITSF_OPENAI_MODEL="$(LLAMACPP_MODEL)" ITSF_OPENAI_REASONING=default \
 		ITSF_TRACE="docs/evaluation/traces/$(LLAMACPP_TAG).jsonl" \
 		ITSF_RAW_DIR="docs/evaluation/raw/$(LLAMACPP_TAG)" \
-		$(PROMPTFOO) eval -c .eval-config-$(LLAMACPP_TAG).yaml --no-cache --no-progress-bar \
+		$(PROMPTFOO) eval -c .eval-config-$(LLAMACPP_TAG).yaml --no-cache --no-progress-bar --max-concurrency 1 \
 		-o docs/evaluation/eval-$(LLAMACPP_TAG).json 2>&1 | tail -8 || true
 	@uv run python scripts/summarize_eval.py docs/evaluation/eval-$(LLAMACPP_TAG).json
 	@echo "trace: docs/evaluation/traces/$(LLAMACPP_TAG).jsonl"
