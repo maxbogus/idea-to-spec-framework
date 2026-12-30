@@ -118,6 +118,7 @@ def test_adr_0003_exists_and_has_revisit_trigger() -> None:
 def test_llamacpp_binary_is_optional() -> None:
     """llama-server — опциональный бэкенд (в среде может отсутствовать)."""
     # Тест фиксирует контракт: отсутствие бинаря не ошибка проверок, а повод
-    # цели serve-llamacpp подсказать установку.
+    # цели serve-llamacpp подсказать установку (путь задаётся LLAMACPP_BIN).
     text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "command -v llama-server" in text
+    assert "LLAMACPP_BIN" in text
+    assert "command -v" in text

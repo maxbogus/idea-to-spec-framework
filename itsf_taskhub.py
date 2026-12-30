@@ -1273,6 +1273,40 @@ def _merge_note_lines(path: Path, rendered: list[str]) -> list[str]:
     return sorted(merged, key=lambda line: (_jsonl_note_id(line) or "", line))
 
 
+def _render_backlog_mirror(run_id: str, nodes: Sequence[Node], notes: Sequence[object]) -> str:
+    """Собрать `BACKLOG.md` — человекочитаемое зеркало экспорта (не узлы).
+
+    Args:
+        run_id: Идентификатор прогона.
+        nodes: Узлы бэклога (уже отсортированы).
+        notes: Заметки экспорта (используется только их число).
+
+    Returns:
+        Markdown-текст зеркала.
+    """
+
+    def cell(value: object) -> str:
+        return str(value or "").replace("|", "\\|").replace("\n", " ").strip()
+
+    lines = [
+        f"# BACKLOG — экспорт `{run_id}` (зеркало)",
+        "",
+        "> Зеркало для чтения; канон статусов — TaskHub. Не является узлами импорта.",
+        "",
+        "| ID | Тип | Приоритет | Статус | Заголовок |",
+        "|---|---|---|---|---|",
+    ]
+    for node in nodes:
+        lines.append(
+            f"| {cell(node.external_id)} | {cell(node.type)} "
+            f"| {cell(node.priority)} | {cell(node.status)} | {cell(node.title)} |"
+        )
+    if notes:
+        lines.extend(["", f"> Заметок: {len(notes)} (см. `notes/`)."])
+    lines.append("")
+    return "\n".join(lines)
+
+
 def export_taskhub(
     run: Path,
     *,
@@ -1283,6 +1317,7 @@ def export_taskhub(
     reset_status: bool = False,
     dry_run: bool = False,
     output_format: str = "md",
+    backlog_mirror: bool = False,
 ) -> ExportReport:
     """Write the run's requirements (and plan, when present) as a TaskHub backlog.
 
@@ -1303,6 +1338,8 @@ def export_taskhub(
         output_format: ``md`` — контракт `docs/backlog` (frontmatter, по файлу на
             узел), ``json`` — один `taskhub.json` для внешнего импортёра,
             ``ai-tasks`` — только задачи в формате `ai/tasks`.
+        backlog_mirror: В формате ``md`` дополнительно писать `BACKLOG.md` —
+            человекочитаемое зеркало узлов (не узлы импорта).
 
     Returns:
         Отчёт: сколько узлов каждого типа записано и что осталось за кадром.
@@ -1406,4 +1443,9 @@ def export_taskhub(
             rendered = [render_note(record) for record in records]
             lines = _merge_note_lines(path, rendered)
             path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if backlog_mirror:
+        report.files.append("BACKLOG.md")
+        if not dry_run:
+            mirror = _render_backlog_mirror(resolved, nodes, notes)
+            (target / "BACKLOG.md").write_text(mirror, encoding="utf-8")
     return report

@@ -140,6 +140,8 @@ create duplicates.
 - **BACKLOG mirror**: statuses are canonical in TaskHub. Markdown backlog files
   (`docs/backlog`, a `BACKLOG.md` mirror) are a projection, not the source of
   truth — change state through TaskHub, not by editing the markdown by hand.
+  Pass `--backlog-mirror` (or `MIRROR=1` to `make taskhub-export`) to also write
+  a `BACKLOG.md` summary mirror into the export directory.
 
 `plan.json` is the Project Manager role's response, saved to the run directory:
 the field reference is `templates/plan.json`, the top level is `prompts/schemas.yaml`.

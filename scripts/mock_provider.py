@@ -647,6 +647,7 @@ def _requirements_critic() -> str:
                     "why": "FR-1 обещает загрузку до 2 секунд, NFR-1 разрешает p95 до 5 секунд",
                     "fix": "согласовать один порог и сослаться на него в обоих требованиях",
                     "severity": "blocker",
+                    "confidence": "confirmed",
                 },
                 {
                     "where": "AC-2",
@@ -654,6 +655,7 @@ def _requirements_critic() -> str:
                     "why": "«работает быстро» нельзя проверить: нет порога и окна измерения",
                     "fix": "заменить на измеримый порог (например, p95 ≤ 2 с на 1000 запросов)",
                     "severity": "major",
+                    "confidence": "confirmed",
                 },
                 {
                     "where": "FR-3",
@@ -661,6 +663,7 @@ def _requirements_critic() -> str:
                     "why": "рост конверсии на 30% не имеет источника во входе",
                     "fix": "пометить как гипотезу или убрать число",
                     "severity": "major",
+                    "confidence": "confirmed",
                 },
             ],
             "verdict": {
@@ -683,6 +686,7 @@ def _critic_gap() -> str:
                     "why": "бизнес-требование про экспорт в CSV не закрыто ни одним FR",
                     "fix": "добавить FR на экспорт или понизить BR-2 до гипотезы",
                     "severity": "blocker",
+                    "confidence": "confirmed",
                 }
             ],
             "verdict": {
@@ -719,6 +723,7 @@ def _fact_check() -> str:
                         "claim": "Комиссия 299 ₽",
                         "artifact": "brief",
                         "status": "подтверждено",
+                        "confidence": "confirmed",
                         "source": "tariff@2024-01-01",
                         "reason": "",
                     },
@@ -726,6 +731,7 @@ def _fact_check() -> str:
                         "claim": "Клиенты любят приложение",
                         "artifact": "brief",
                         "status": "допущение",
+                        "confidence": "suspected",
                         "source": "",
                         "reason": "нет источника, требует проверки",
                     },
@@ -733,6 +739,7 @@ def _fact_check() -> str:
                         "claim": "Срок хранения 5 лет",
                         "artifact": "brief",
                         "status": "нет данных",
+                        "confidence": "unknown",
                         "source": "",
                         "reason": "нет данных в брифе",
                     },

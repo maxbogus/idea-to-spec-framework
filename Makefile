@@ -24,6 +24,7 @@ LLAMACPP_URL ?= http://localhost:$(LLAMACPP_PORT)
 LLAMACPP_MODEL ?= qwen3:8b
 LLAMACPP_TAG ?= $(subst :,-,$(LLAMACPP_MODEL))
 LLAMACPP_CTX ?= 16384
+LLAMACPP_BIN ?= llama-server
 LLAMACPP_MODEL_PATH ?=
 # A/B структурного вывода Ollama (`format: "json"`). По умолчанию выключено:
 # поле меняет и содержание ответа, и метрику, поэтому включается замером
@@ -53,7 +54,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -79,8 +80,8 @@ scaffold-all: ## Каркас + расширенные диаграммы + вс
 run: ## Полный прогон конвейера с реальной моделью (ночной, ~40 мин): make run RUN=auto-006 IDEA="..."
 	@uv run python scripts/run_pipeline.py --run "$(RUN)" --idea "$(IDEA)" --out-root "$(OUT_ROOT)" --model "$(OLLAMA_MODEL)"
 
-taskhub-export: ## Экспорт прогона в бэклог TaskHub: make taskhub-export RUN=auto-001 [DEST=<project>/docs/backlog/itsf-<run>] [SUPERSEDES=<old-run>] [FORMAT=md|json|ai-tasks]
-	@uv run idea-to-spec-framework export-taskhub --run "$(OUT_ROOT)/$(RUN)" $(if $(DEST),--dest "$(DEST)",) $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)",) $(if $(FORMAT),--format "$(FORMAT)",)
+taskhub-export: ## Экспорт прогона в бэклог TaskHub: make taskhub-export RUN=auto-001 [DEST=<project>/docs/backlog/itsf-<run>] [SUPERSEDES=<old-run>] [FORMAT=md|json|ai-tasks] [MIRROR=1]
+	@uv run idea-to-spec-framework export-taskhub --run "$(OUT_ROOT)/$(RUN)" $(if $(DEST),--dest "$(DEST)",) $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)",) $(if $(FORMAT),--format "$(FORMAT)",) $(if $(MIRROR),--backlog-mirror,)
 
 render: ## Отрендерить .mmd -> .png: make render RUN=auto-001
 	@bash $(SCRIPTS)/render-diagrams.sh "$(OUT_ROOT)/$(RUN)/diagrams" "$(MERMAID_CFG)"
@@ -370,12 +371,12 @@ eval-compare: ## Сравнить модели на eval-кейсах (make eval
 # llama-server говорит на OpenAI-совместимом /v1/chat/completions, поэтому
 # отдельный транспорт не нужен: eval/прогон идут через `ITSF_BACKEND=openai`.
 serve-llamacpp: ## Поднять llama-server (llama.cpp) на OpenAI-compat /v1 (LLAMACPP_MODEL_PATH=<gguf>)
-	@command -v llama-server >/dev/null 2>&1 || { \
-		echo "[FAIL] llama-server не найден — установите llama.cpp (bin в PATH)"; exit 1; }
+	@command -v "$(LLAMACPP_BIN)" >/dev/null 2>&1 || { \
+		echo "[FAIL] $(LLAMACPP_BIN) не найден — установите llama.cpp (задайте LLAMACPP_BIN=/path/to/llama-server)"; exit 1; }
 	@test -n "$(LLAMACPP_MODEL_PATH)" || { \
 		echo "[FAIL] задайте LLAMACPP_MODEL_PATH=/path/to/qwen3-8b-q4_k_m.gguf"; exit 1; }
-	@echo "==> llama-server $(LLAMACPP_MODEL_PATH) на $(LLAMACPP_URL) (ctx $(LLAMACPP_CTX))"
-	llama-server -m "$(LLAMACPP_MODEL_PATH)" --host 127.0.0.1 --port $(LLAMACPP_PORT) \
+	@echo "==> $(LLAMACPP_BIN) $(LLAMACPP_MODEL_PATH) на $(LLAMACPP_URL) (ctx $(LLAMACPP_CTX))"
+	"$(LLAMACPP_BIN)" -m "$(LLAMACPP_MODEL_PATH)" --host 127.0.0.1 --port $(LLAMACPP_PORT) \
 		--ctx-size $(LLAMACPP_CTX) -fa on
 
 eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-server, OpenAI-compat /v1)
@@ -395,6 +396,9 @@ eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-
 	@uv run python scripts/summarize_eval.py docs/evaluation/eval-$(LLAMACPP_TAG).json
 	@echo "trace: docs/evaluation/traces/$(LLAMACPP_TAG).jsonl"
 	@rm -f .eval-config-$(LLAMACPP_TAG).yaml
+
+parity: ## Parity-отчёт: посеянные дефекты ↔ eval-контракт критика (ATOM-3.1)
+	@uv run python scripts/parity_report.py
 
 lint-py: ## Линтинг Python eval-обвязки и пакета: ruff + mypy
 	@uv run ruff check scripts tests idea_to_spec_framework.py itsf_taskhub.py

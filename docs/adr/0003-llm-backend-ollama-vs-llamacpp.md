@@ -39,6 +39,19 @@
   и/или выигрыш по скорости — сделать llama.cpp дефолтом; если Ollama будет
   удалён из стека — пересмотреть тексты и цели, завязанные на `/api/chat`.
 
+## Замер (2026-12-30)
+
+GPU: RTX 5060 Laptop 8 ГБ; `qwen3:8b` Q4_K_M, `--ctx-size 16384 -fa on`, роль
+`critic` на фикстуре `seeded-defects`:
+
+| Бэкенд | ok | tokens (in/out) | время | tok/s | findings | confidence |
+|---|---|---|---:|---:|---:|---|
+| llama.cpp `llama-server` (CUDA, `-ngl 99`) | true | 3435 / 1001 | 37.3 с | 26.8 | 4 | есть |
+| Ollama `qwen3:8b` (GPU) | true | 3444 / 654 | 29.9 с | 21.9 | 4 | есть |
+
+Оба бэкенда вернули валидный JSON роли за одну попытку; llama.cpp чуть быстрее.
+Это смоук-паритет на одной роли, не полный 23-кейсовый `eval-llamacpp`.
+
 ## Связанные
 
 - `scripts/idea_to_spec/openai_client.py`, `scripts/run_pipeline.py`,

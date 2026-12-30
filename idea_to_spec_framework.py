@@ -346,6 +346,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="md",
         help="формат вывода: md (docs/backlog), json (taskhub.json), ai-tasks (только T-*)",
     )
+    taskhub.add_argument(
+        "--backlog-mirror",
+        action="store_true",
+        help="в формате md дополнительно писать BACKLOG.md (зеркало узлов)",
+    )
     return parser
 
 
@@ -382,6 +387,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 reset_status=bool(args.reset_status),
                 dry_run=bool(args.dry_run),
                 output_format=args.output_format,
+                backlog_mirror=bool(args.backlog_mirror),
             )
         except itsf_taskhub.ExportError as error:
             print(f"export-taskhub: FAILED — {error}", file=sys.stderr)
