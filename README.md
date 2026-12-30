@@ -128,6 +128,19 @@ is idempotent, `depends_on` builds `blocked_by`, `relates_to` — `relates`,
 `parent` — the hierarchy. Export is deterministic, so a repeated run does not
 create duplicates.
 
+### TaskHub export conventions
+
+- **priority**: TaskHub uses an integer `1..5` (`1` = high/now, `5` = low/deferred);
+  the exporter parses `P0..P4` from artifact text into `meta.priority`.
+- **meta.rice**: object of positive `R`, `I`, `C` (`score = R·I·C / E`). `E`
+  (effort) is optional and, in this project, is in **hours** — the same unit as
+  `estimate_hours` (e.g. `E: 4` ↔ 4 h). Do not mix units: effort written in
+  person-days makes `score` incomparable.
+- **estimate_hours**: a positive number of hours.
+- **BACKLOG mirror**: statuses are canonical in TaskHub. Markdown backlog files
+  (`docs/backlog`, a `BACKLOG.md` mirror) are a projection, not the source of
+  truth — change state through TaskHub, not by editing the markdown by hand.
+
 `plan.json` is the Project Manager role's response, saved to the run directory:
 the field reference is `templates/plan.json`, the top level is `prompts/schemas.yaml`.
 If `traceability-matrix.md` has a task column (`T-*`), `make check-run`

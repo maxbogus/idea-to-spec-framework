@@ -18,6 +18,13 @@ OLLAMA_URL ?= http://localhost:11434
 OLLAMA_MODEL ?= qwen3:8b
 # Двоеточие в имени модели недопустимо в путях: qwen3:8b -> qwen3-8b.
 OLLAMA_TAG ?= $(subst :,-,$(OLLAMA_MODEL))
+# llama.cpp (llama-server) — OpenAI-совместимый /v1, альтернатива Ollama (ADR 0003).
+LLAMACPP_PORT ?= 8080
+LLAMACPP_URL ?= http://localhost:$(LLAMACPP_PORT)
+LLAMACPP_MODEL ?= qwen3:8b
+LLAMACPP_TAG ?= $(subst :,-,$(LLAMACPP_MODEL))
+LLAMACPP_CTX ?= 16384
+LLAMACPP_MODEL_PATH ?=
 # A/B структурного вывода Ollama (`format: "json"`). По умолчанию выключено:
 # поле меняет и содержание ответа, и метрику, поэтому включается замером
 # (`make eval JSON_MODE=1`), а не постоянно. Замер 2026-11-27 на SA:
@@ -46,7 +53,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -358,6 +365,36 @@ eval-compare: ## Сравнить модели на eval-кейсах (make eval
 		echo "=== $$m ==="; \
 		$(MAKE) --no-print-directory eval OLLAMA_MODEL=$$m; \
 	done
+
+# --- llama.cpp (llama-server) как альтернатива Ollama (ATOM-4) ---
+# llama-server говорит на OpenAI-совместимом /v1/chat/completions, поэтому
+# отдельный транспорт не нужен: eval/прогон идут через `ITSF_BACKEND=openai`.
+serve-llamacpp: ## Поднять llama-server (llama.cpp) на OpenAI-compat /v1 (LLAMACPP_MODEL_PATH=<gguf>)
+	@command -v llama-server >/dev/null 2>&1 || { \
+		echo "[FAIL] llama-server не найден — установите llama.cpp (bin в PATH)"; exit 1; }
+	@test -n "$(LLAMACPP_MODEL_PATH)" || { \
+		echo "[FAIL] задайте LLAMACPP_MODEL_PATH=/path/to/qwen3-8b-q4_k_m.gguf"; exit 1; }
+	@echo "==> llama-server $(LLAMACPP_MODEL_PATH) на $(LLAMACPP_URL) (ctx $(LLAMACPP_CTX))"
+	llama-server -m "$(LLAMACPP_MODEL_PATH)" --host 127.0.0.1 --port $(LLAMACPP_PORT) \
+		--ctx-size $(LLAMACPP_CTX) -fa on
+
+eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-server, OpenAI-compat /v1)
+	@curl -sf $(LLAMACPP_URL)/v1/models > /dev/null || { \
+		echo "[FAIL] llama-server недоступен на $(LLAMACPP_URL)/v1 (make serve-llamacpp)"; exit 1; }
+	@echo "==> promptfoo против $(LLAMACPP_MODEL) (llama.cpp)"
+	@mkdir -p docs/evaluation
+	@uv run python scripts/make_eval_config.py --model $(LLAMACPP_MODEL) \
+		$(if $(JSON_MODE),--json-mode) \
+		--out $(CURDIR)/.eval-config-$(LLAMACPP_TAG).yaml
+	@ITSF_BACKEND=openai ITSF_OPENAI_BASE_URL="$(LLAMACPP_URL)/v1" \
+		ITSF_OPENAI_MODEL="$(LLAMACPP_MODEL)" ITSF_OPENAI_REASONING=default \
+		ITSF_TRACE="docs/evaluation/traces/$(LLAMACPP_TAG).jsonl" \
+		ITSF_RAW_DIR="docs/evaluation/raw/$(LLAMACPP_TAG)" \
+		$(PROMPTFOO) eval -c .eval-config-$(LLAMACPP_TAG).yaml --no-cache --no-progress-bar \
+		-o docs/evaluation/eval-$(LLAMACPP_TAG).json 2>&1 | tail -8 || true
+	@uv run python scripts/summarize_eval.py docs/evaluation/eval-$(LLAMACPP_TAG).json
+	@echo "trace: docs/evaluation/traces/$(LLAMACPP_TAG).jsonl"
+	@rm -f .eval-config-$(LLAMACPP_TAG).yaml
 
 lint-py: ## Линтинг Python eval-обвязки и пакета: ruff + mypy
 	@uv run ruff check scripts tests idea_to_spec_framework.py itsf_taskhub.py

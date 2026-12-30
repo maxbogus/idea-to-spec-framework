@@ -1682,15 +1682,17 @@ def _write_hallucination_log(
     template_text = template_path.read_text(encoding="utf-8")
 
     rows = [
-        "| # | Утверждение ИИ | Тип | Что не так | Источник / опровержение |",
-        "|---|---|---|---|---|",
+        "| # | Утверждение ИИ | Тип | Что не так | Достоверность | Источник / опровержение |",
+        "|---|---|---|---|---|---|",
     ]
     for index, entry in enumerate(lowered, 1):
         source = _cell_text(entry.get("source")) or _cell_text(entry.get("artifact"))
+        confidence = _cell_text(entry.get("confidence"))
         rows.append(
             f"| {index} | {_cell_text(entry.get('claim'))} "
             f"| {_cell_text(entry.get('status'))} "
-            f"| {_cell_text(entry.get('reason'))} | {source} |"
+            f"| {_cell_text(entry.get('reason'))} "
+            f"| {confidence} | {source} |"
         )
     text = _replace_first_table(template_text, "\n".join(rows))
     text = re.sub(r"- Всего находок:[^\n]*", f"- Всего находок: {len(lowered)}", text)

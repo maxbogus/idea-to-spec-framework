@@ -32,6 +32,7 @@ from idea_to_spec.gate_checklists import (
     validate_gate_payload,
 )
 from idea_to_spec.paths import REPO_ROOT
+from idea_to_spec.sanitize import neutralize_untrusted
 
 #: Домен-подсказка ремонтного повтора (не общий REPAIR_SUFFIX: тот про JSON).
 GATE_REPAIR_SUFFIX = (
@@ -375,7 +376,7 @@ def run_gate(
     role_prompt = (base / "prompts" / "roles" / "gate-reviewer.md").read_text(
         encoding="utf-8"
     )
-    submission = render_gate_submission(gate_name, artifacts, base)
+    submission = neutralize_untrusted(render_gate_submission(gate_name, artifacts, base))
     base_prompt = f"{role_prompt}\n\n{submission}"
 
     raw_responses: list[str] = []

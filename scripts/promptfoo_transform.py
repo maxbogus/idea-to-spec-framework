@@ -34,6 +34,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from idea_to_spec.gate_checklists import render_gate_submission  # noqa: E402
+from idea_to_spec.sanitize import neutralize_untrusted  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _PROMPTS_DIR = _REPO_ROOT / "prompts"
@@ -109,7 +110,10 @@ def transform_vars(vars_block: dict[str, Any]) -> dict[str, Any]:
     contract = _contract(vars_block)
     role = str(contract.get("role") or vars_block.get("role") or "")
     mode = str(contract.get("mode") or vars_block.get("mode") or "auto")
-    input_text = str(contract.get("input") or vars_block.get("input") or "")
+    # Внешний текст — недоверенный вход: закрывающий маркер блока экранируется,
+    # чтобы данные не могли «закрыть» блок раньше времени (breakout). Для
+    # обычного входа функция ничего не меняет.
+    input_text = neutralize_untrusted(str(contract.get("input") or vars_block.get("input") or ""))
 
     result: dict[str, Any] = {}
 

@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -37,13 +38,14 @@ from typing import Any, cast
 
 import yaml
 
-from idea_to_spec import ollama_client
+from idea_to_spec import ollama_client, openai_client
 from idea_to_spec.artifact_writer import write_run
 from idea_to_spec.diagram_builder import build_diagrams
 from idea_to_spec.gate_runner import run_gate
 from idea_to_spec.ollama_client import REPAIR_SUFFIX, extract_json_object
 from idea_to_spec.paths import REPO_ROOT
 from idea_to_spec.role_schemas import validate_role_payload
+from idea_to_spec.sanitize import sanitize_payload
 from promptfoo_transform import transform_vars
 
 #: YAML-источник конвейера и производный раздел.
@@ -449,19 +451,23 @@ def _ollama_call(
     options: Mapping[str, Any] | None = None,
     name: str = "pipeline",
 ) -> ReplyModel:
-    """Транспорт модели по умолчанию — `ollama_client.call_json`.
+    """Транспорт модели по умолчанию: Ollama или OpenAI-compat по `ITSF_BACKEND`.
+
+    `ITSF_BACKEND=openai` переключает на OpenAI-совместимый `/v1/chat/completions`
+    (llama.cpp `llama-server`, PlusVibe) — тем же клиентом, что и eval.
 
     Args:
-        options: Опции провайдера Ollama (`config` с `num_ctx` и т.д.).
+        options: Опции провайдера (`config` с `num_ctx` / `num_predict` и т.д.).
         name: Имя вызова для трейса и сырого дампа.
 
     Returns:
         Функция `prompt -> ModelReply` (текст + токены + тег модели).
     """
     opts = dict(options or {})
+    client = openai_client if os.environ.get("ITSF_BACKEND", "ollama") == "openai" else ollama_client
 
     def call(prompt: str) -> ModelReply:
-        _payload, reply = ollama_client.call_json(prompt, opts, name=name)
+        _payload, reply = client.call_json(prompt, opts, name=name)
         return ModelReply(
             text=reply.text,
             model=str(getattr(reply, "model", "") or ""),
@@ -525,6 +531,9 @@ def run_role(
         if payload is None:
             problems = [f"{role}: ответ — не JSON-объект"]
             continue
+        # Границы model-derived payload: control-chars и чрезмерные структуры
+        # чистятся до проверки схемы и записи в артефакты (ATOM-1.2).
+        payload = sanitize_payload(payload)
         problems = validate_role_payload(role, payload)
         if not problems:
             break

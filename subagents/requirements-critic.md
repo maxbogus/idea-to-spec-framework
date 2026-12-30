@@ -52,7 +52,8 @@
       "status": "противоречие|пробел|слабый AC|додумано|избыточная грануляция",
       "why": "что именно не сходится — с адресом и цитатой",
       "fix": "минимальное действие, чтобы снять находку",
-      "severity": "blocker|major|minor"
+      "severity": "blocker|major|minor",
+      "confidence": "confirmed|suspected|unknown"
     }
   ],
   "verdict": {
@@ -65,8 +66,10 @@
 
 `where` — идентификаторы артефактов, а не пересказ («FR-1 / NFR-1», «BR-3»,
 «AC-2»). `blocker` — спецификацию нельзя передавать в разработку; `major` —
-можно, но с явным допущением; `minor` — редакционное. Пустой `findings`
-допустим только при `verdict.status = "passed"` и объяснении в `reason`.
+можно, но с явным допущением; `minor` — редакционное. `confidence` —
+`confirmed` (находка видна в тексте), `suspected` (подозрение), `unknown`
+(данных нет). Пустой `findings` допустим только при
+`verdict.status = "passed"` и объяснении в `reason`.
 
 ## Проверка
 

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from idea_to_spec import ollama_client, pipeline  # noqa: E402
+from idea_to_spec import ollama_client, openai_client, pipeline  # noqa: E402
 from idea_to_spec.paths import REPO_ROOT  # noqa: E402
 
 #: Модель по умолчанию — та, на которой проходит основной прогон.
@@ -72,11 +73,23 @@ def build_input(stage: pipeline.Stage, run_dir: Path, idea: str) -> str:
     return "\n\n".join(parts)
 
 
+def _backend() -> Any:
+    """Выбрать бэкенд по `ITSF_BACKEND` (по умолчанию Ollama).
+
+    `ITSF_BACKEND=openai` переключает на OpenAI-совместимый
+    `/v1/chat/completions` — llama.cpp `llama-server` (локально) или
+    PlusVibe/DeepSeek (облако). Тем самым llama-server подключается без
+    нового транспорта.
+    """
+    return openai_client if os.environ.get("ITSF_BACKEND", "ollama") == "openai" else ollama_client
+
+
 def _role_transport(options: dict[str, Any]) -> pipeline.ReplyModel:
-    """Транспорт роли через `ollama_client.call_json` (токены и тег модели)."""
+    """Транспорт роли через выбранный бэкенд (токены и тег модели)."""
+    client = _backend()
 
     def call(prompt: str) -> pipeline.ModelReply:
-        _payload, reply = ollama_client.call_json(prompt, options, name="run-role")
+        _payload, reply = client.call_json(prompt, options, name="run-role")
         return pipeline.ModelReply(
             text=reply.text,
             model=reply.model,
@@ -88,10 +101,11 @@ def _role_transport(options: dict[str, Any]) -> pipeline.ReplyModel:
 
 
 def _gate_transport(options: dict[str, Any]) -> pipeline.CallModel:
-    """Транспорт гейта через `ollama_client.call_json`."""
+    """Транспорт гейта через выбранный бэкенд."""
+    client = _backend()
 
     def call(prompt: str) -> str:
-        _payload, reply = ollama_client.call_json(prompt, options, name="run-gate")
+        _payload, reply = client.call_json(prompt, options, name="run-gate")
         return reply.text
 
     return call
