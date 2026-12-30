@@ -107,6 +107,29 @@ DeepSeek `reasoning_effort=none`): диалоговое подмножество
 (таймаут клиента / лимит reasoning / устойчивость кейса). Полный отчёт
 `eval-qwen3-8b-llamacpp.json` не перезаписывался (остаётся 41/44 от 2026-12-30).
 
+### Решение ATOM-4.6 (2026-12-30): reasoning выключен в `eval-llamacpp`
+
+**Выбран вариант:** `ITSF_OPENAI_REASONING=none` в цели `eval-llamacpp` (паритет
+с Ollama `think:false` и DeepSeek `reasoning_effort=none`). `reasoning=default`
+не годится: `ORCH-11` turn4 уходит в reasoning (>8k токенов, `content` пуст) и
+упирается в таймаут 300 с (retry-цикл). Основание — замер выше: с `none`
+диалог завершается (`turn4: done_reason=stop`, 193 токена, `reasoning=0`).
+
+**Полный прогон с `ITSF_OPENAI_REASONING=none`** (44 кейса, 60 вызовов, без
+retry-цикла, ~25 мин):
+
+| Бэкенд | пройдено | доля | провалы |
+|---|---:|---:|---|
+| llama.cpp, reasoning=none (новый) | 39/44 | 88.6% | PM-02, ORCH-09, ORCH-11, BA-05, GATE-02 |
+| llama.cpp, reasoning=default (прежний, 2026-12-30) | 41/44 | 93.2% | FC-01, CRIT-02, ORCH-11 |
+
+Смена режима меняет набор провалов: `FC-01` и `CRIT-02` теперь проходят,
+появляются `PM-02`, `ORCH-09`, `BA-05`, `GATE-02`. `ORCH-11` остаётся
+провалом и на llama.cpp зафиксирован как известный: с `none` turn4
+завершается `stop`, но ответ заказчика «12 месяцев» не попадает в
+`assumptions` (роль выводит «Формат подписки — годовая»). На Ollama
+(`think:false`) `ORCH-11` проходит (ORCH 13/13 в `eval-qwen3-8b.json`).
+
 ## Связанные
 
 - `scripts/idea_to_spec/openai_client.py`, `scripts/run_pipeline.py`,

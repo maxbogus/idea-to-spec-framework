@@ -384,6 +384,9 @@ serve-llamacpp: ## Поднять llama-server (llama.cpp) на OpenAI-compat /v
 	"$(LLAMACPP_BIN)" -m "$(LLAMACPP_MODEL_PATH)" --host 127.0.0.1 --port $(LLAMACPP_PORT) \
 		--ctx-size $(LLAMACPP_CTX) -fa on
 
+# Reasoning выключен: qwen3:8b на llama.cpp с reasoning «думает» в ORCH-11
+# turn4 >8k токенов (content пуст) → 300с таймаут → retry-цикл. С
+# ITSF_OPENAI_REASONING=none диалог завершается (ADR 0003, ATOM-4.6).
 eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-server, OpenAI-compat /v1)
 	@curl -sf $(LLAMACPP_URL)/v1/models > /dev/null || { \
 		echo "[FAIL] llama-server недоступен на $(LLAMACPP_URL)/v1 (make serve-llamacpp)"; exit 1; }
@@ -394,7 +397,7 @@ eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-
 		$(if $(JSON_MODE),--json-mode) \
 		--out $(CURDIR)/.eval-config-$(LLAMACPP_TAG).yaml
 	@ITSF_BACKEND=openai ITSF_OPENAI_BASE_URL="$(LLAMACPP_URL)/v1" \
-		ITSF_OPENAI_MODEL="$(LLAMACPP_MODEL)" ITSF_OPENAI_REASONING=default \
+		ITSF_OPENAI_MODEL="$(LLAMACPP_MODEL)" ITSF_OPENAI_REASONING=none \
 		ITSF_TRACE="docs/evaluation/traces/$(LLAMACPP_TAG).jsonl" \
 		ITSF_RAW_DIR="docs/evaluation/raw/$(LLAMACPP_TAG)" \
 		$(PROMPTFOO) eval -c .eval-config-$(LLAMACPP_TAG).yaml --no-cache --no-progress-bar --max-concurrency 1 \
