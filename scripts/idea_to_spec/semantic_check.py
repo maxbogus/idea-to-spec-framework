@@ -580,6 +580,51 @@ def check_dialogue_covers_all_turns(
     return problems
 
 
+#: Этапы оркестратора — enum поля `stage` из `prompts/orchestrator.md`.
+#: Согласованность закреплена тестом `test_fork_branch_stage_enum_matches_orchestrator`.
+ORCHESTRATOR_STAGES: tuple[str, ...] = (
+    "intake",
+    "business",
+    "ba_gate",
+    "design_sketch",
+    "system",
+    "sa_gate",
+    "architecture",
+    "validation",
+    "spec_gate",
+    "plan",
+    "design_cjm",
+    "done",
+)
+
+#: Токен этапа: латинский enum с границами (соседняя кириллица не мешает —
+#: границы проверяются по ASCII-символам). Длинные этапы первыми — страховка
+#: от префиксного совпадения, если enum расширят.
+_STAGE_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:"
+    + "|".join(re.escape(stage) for stage in sorted(ORCHESTRATOR_STAGES, key=len, reverse=True))
+    + r")(?![A-Za-z0-9_])"
+)
+
+
+def _leading_stage(text: str) -> str:
+    """Вернуть первый этап-токен из поля `next` (или пустую строку).
+
+    Модель вправе снабдить этап пояснением — пример из промпта оркестратора
+    буквально содержит `architecture (отдельный контур передачи)`. Проверка
+    берёт этап, а не обёртку вокруг него: первый встреченный токен enum.
+
+    Args:
+        text: Значение поля `next` из ответа роли.
+
+    Returns:
+        Этап из `ORCHESTRATOR_STAGES` (в нижнем регистре) или пустая строка,
+        если токена этапа в тексте нет.
+    """
+    match = _STAGE_TOKEN_RE.search(text.lower())
+    return match.group(0) if match else ""
+
+
 def check_dialogue_fork_branch(
     payload: dict[str, Any],
     output: str,
@@ -606,12 +651,14 @@ def check_dialogue_fork_branch(
         Список проблем (пустой, если развилка изменила этап).
     """
     dialogue = _dialogue_context(context or {})
-    expected = dialogue["expected_next"]
+    expected = dialogue["expected_next"].strip().lower()
     if not expected:
         return []
 
     actual = str(payload.get("next") or "").strip()
-    if actual == expected:
+    # Модель вправе обернуть этап пояснением (`architecture (…)`,
+    # `следующий этап: system — …`): сверяем этап-токен, а не всю строку.
+    if actual.lower() == expected or _leading_stage(actual) == expected:
         return []
     return [
         "развилка не изменила следующий шаг: ожидался этап "

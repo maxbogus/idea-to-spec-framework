@@ -63,6 +63,50 @@ GPU: RTX 5060 Laptop 8 ГБ; `qwen3:8b` Q4_K_M, `--ctx-size 16384 -fa on`, ро�
 сравнение близкое, но не строго на одном наборе. llama.cpp: дисциплина
 факт/гипотеза 8/8 (100%), попадание в контракт F1 97.5%.
 
+### Разбор провалов (2026-12-30)
+
+- **ORCH-11 — дефект обвязки, не модели.** Финальный ход трёхходового диалога
+  обрезался: `finish_reason=length`, 3500 токенов. Цель `eval-llamacpp` не
+  задавала `--num-predict` и наследовала лимит Ollama (3500) из шаблона
+  `eval/promptfooconfig.yaml`; `llama-server` исполняет `max_tokens` строго.
+  `ContextTruncatedError` на диалоговом пути не ловился → провайдер падал с
+  «Command failed». Исправлено: `LLAMACPP_MAX_TOKENS ?= 8192` +
+  `--num-predict $(LLAMACPP_MAX_TOKENS)` в `eval-llamacpp`. Целевой перезамер
+  (`--filter-metadata "dialogue=true"`, concurrency 1) — ORCH-11 PASS
+  (`turn4: done_reason=stop`). Полный отчёт `eval-qwen3-8b-llamacpp.json`
+  перезапустить тем же замером — он снят до фикса.
+- **FC-01 — различие бэкенда, не дрейф промпта.** Перезамер FC на Ollama с
+  текущим промптом (с `confidence`): 2/2 PASS. llama.cpp на том же промпте
+  сливает статус «нет данных» в «допущение» (нет подстроки «нет данных»).
+  Это llama.cpp-специфичный провал, а не регрессия промпта.
+- **SA-04 — на llama.cpp прошёл** (на Ollama-отчёте — нет): положительный
+  сдвиг по известному провалу Ollama-набора.
+- **CRIT-02 — общий известный провал** (в `KNOWN_MODEL_FAILURES`).
+
+### Перезамер после фикса `num-predict` (2026-12-30, вечер UTC)
+
+Полный прогон `eval-llamacpp` с `LLAMACPP_MAX_TOKENS=8192` **не завершился**:
+`ORCH-11` turn4 (финальный ход после трёх пар «вопрос → ответ») уходит в
+длинное «рассуждение» qwen3:8b (`ITSF_OPENAI_REASONING=default` — `reasoning`
+не выключен). До фикса в дампе turn4: `eval_count=3500`, `done_reason=length`,
+`content` пуст (все токены — reasoning). С лимитом 8192 модель продолжала
+генерировать; HTTP-клиент падает по таймауту 300 с
+(`openai_client._post(timeout=300)`), `llama-server` отменяет задачу
+(`n_tokens=8653`), promptfoo перезапускает кейс — цикл.
+
+Проверка гипотезы «выключить reasoning» (паритет с Ollama `think:false` и
+DeepSeek `reasoning_effort=none`): диалоговое подмножество
+(`--filter-metadata "dialogue=true"`, 8 кейсов) с `ITSF_OPENAI_REASONING=none` —
+**6/8**. `ORCH-11` turn4 теперь `done_reason=stop` (193 токена, `reasoning=0`),
+но `ORCH-11` и `ORCH-09` падают по содержанию: последний ответ заказчика
+(«12 месяцев» / «990 ₽») не переносится в ответ роли.
+
+Итог: фикс `num-predict` снял обрезку 3500, но `ORCH-11` на llama.cpp остаётся
+нерешённым — с `reasoning=default` лавина токенов в turn4 (>8k → таймаут 300 с),
+с `reasoning=none` теряется перенос ответа диалога. Нужна отдельная задача
+(таймаут клиента / лимит reasoning / устойчивость кейса). Полный отчёт
+`eval-qwen3-8b-llamacpp.json` не перезаписывался (остаётся 41/44 от 2026-12-30).
+
 ## Связанные
 
 - `scripts/idea_to_spec/openai_client.py`, `scripts/run_pipeline.py`,

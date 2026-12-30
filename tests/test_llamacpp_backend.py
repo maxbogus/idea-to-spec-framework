@@ -122,3 +122,26 @@ def test_llamacpp_binary_is_optional() -> None:
     text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "LLAMACPP_BIN" in text
     assert "command -v" in text
+
+
+def test_eval_llamacpp_passes_num_predict() -> None:
+    """eval-llamacpp передаёт --num-predict, а не наследует 3500 Ollama.
+
+    Регрессия ORCH-11 (2026-12-30): финальный ход трёхходового диалога
+    обрезался по `finish_reason=length` (3500 токенов), потому что цель не
+    задавала `--num-predict` и наследовала лимит Ollama из шаблона
+    `eval/promptfooconfig.yaml`. Лимит llama.cpp должен быть больше 3500.
+    """
+    import re
+
+    text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    default = re.search(r"^LLAMACPP_MAX_TOKENS\s*\?=\s*(\d+)", text, re.MULTILINE)
+    assert default, "нет переменной LLAMACPP_MAX_TOKENS с числовым значением"
+    assert int(default.group(1)) > 3500, "лимит вывода llama.cpp должен быть больше 3500"
+
+    start = text.index("eval-llamacpp:")
+    tail = text[start:]
+    end = tail.find("\n\n")
+    block = tail if end == -1 else tail[:end]
+    assert "--num-predict" in block, "eval-llamacpp не передаёт --num-predict"
+    assert "LLAMACPP_MAX_TOKENS" in block, "eval-llamacpp не использует LLAMACPP_MAX_TOKENS"

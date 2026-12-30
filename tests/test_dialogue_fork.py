@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +32,7 @@ from typing import Any
 
 import mock_provider
 from idea_to_spec.multi_turn import run_turns, scenario_fork, scenario_turns
-from idea_to_spec.semantic_check import run_semantic_check
+from idea_to_spec.semantic_check import ORCHESTRATOR_STAGES, run_semantic_check
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CASES = REPO_ROOT / "eval" / "cases" / "roles.jsonl"
@@ -191,3 +192,42 @@ def test_bridge_passes_expected_next() -> None:
     )
 
     assert json.loads(completed.stdout)["problems"]
+
+
+def test_fork_branch_accepts_descriptive_next_with_parenthetical() -> None:
+    """`next` с пояснением в скобках принимается: этап — первый токен enum.
+
+    Пример из промпта оркестратора — `architecture (отдельный контур передачи)`:
+    модель копирует его дословно. Проверка смотрит на этап, а не на обёртку.
+    """
+    output = _reply([], next_stage="architecture (отдельный контур передачи)")
+    problems = run_semantic_check(
+        "dialogue_fork_branch", output, "hybrid", expected_next="architecture"
+    )
+
+    assert problems == []
+
+
+def test_fork_branch_accepts_prefixed_next_with_dash() -> None:
+    """`next` с префиксом и тире — `следующий этап: system — ...` — принимается."""
+    output = _reply([], next_stage="следующий этап: system — проектирование контура")
+    problems = run_semantic_check("dialogue_fork_branch", output, "hybrid", expected_next="system")
+
+    assert problems == []
+
+
+def test_fork_branch_uses_first_stage_token() -> None:
+    """Берётся ПЕРВЫЙ этап-токен: упоминание другого этапа в пояснении не спасает."""
+    output = _reply([], next_stage="architecture (после system)")
+    problems = run_semantic_check("dialogue_fork_branch", output, "hybrid", expected_next="system")
+
+    assert problems, "первый этап architecture ≠ ожидаемому system"
+
+
+def test_fork_branch_stage_enum_matches_orchestrator() -> None:
+    """Список этапов в проверке совпадает с enum `stage` промпта оркестратора."""
+    text = (REPO_ROOT / "prompts" / "orchestrator.md").read_text(encoding="utf-8")
+    match = re.search(r'"stage":\s*"([^"]+)"', text)
+    assert match is not None, "в промпте оркестратора нет поля stage"
+    stages = set(match.group(1).split("|"))
+    assert set(ORCHESTRATOR_STAGES) == stages

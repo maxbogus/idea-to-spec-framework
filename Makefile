@@ -26,6 +26,11 @@ LLAMACPP_TAG ?= $(subst :,-,$(LLAMACPP_MODEL))-llamacpp
 LLAMACPP_CTX ?= 16384
 LLAMACPP_BIN ?= llama-server
 LLAMACPP_MODEL_PATH ?=
+# Предел вывода llama.cpp. Лимит Ollama (3500, шаблон eval) обрезал финальный
+# ход трёхходового диалога ORCH-11 (`finish_reason=length`, пустой content) —
+# llama-server честно исполняет `max_tokens`. 8192 — с запасом, как у DeepSeek;
+# переопределяется `LLAMACPP_MAX_TOKENS=...`.
+LLAMACPP_MAX_TOKENS ?= 8192
 # A/B структурного вывода Ollama (`format: "json"`). По умолчанию выключено:
 # поле меняет и содержание ответа, и метрику, поэтому включается замером
 # (`make eval JSON_MODE=1`), а не постоянно. Замер 2026-11-27 на SA:
@@ -385,6 +390,7 @@ eval-llamacpp: check-promptfoo ## Eval на локальном llama.cpp (llama-
 	@echo "==> promptfoo против $(LLAMACPP_MODEL) (llama.cpp)"
 	@mkdir -p docs/evaluation
 	@uv run python scripts/make_eval_config.py --model $(LLAMACPP_MODEL) \
+		--num-predict $(LLAMACPP_MAX_TOKENS) \
 		$(if $(JSON_MODE),--json-mode) \
 		--out $(CURDIR)/.eval-config-$(LLAMACPP_TAG).yaml
 	@ITSF_BACKEND=openai ITSF_OPENAI_BASE_URL="$(LLAMACPP_URL)/v1" \
