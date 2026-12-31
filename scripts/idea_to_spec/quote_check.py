@@ -26,6 +26,12 @@ from idea_to_spec.quantities import Quantity, compare_quantities, quantity_spans
 #: Одна константа для проверки и тестов (PFA-1.2).
 MIN_QUOTE_CHARS = 20
 
+#: Отрицательные частицы: добавленная к утверждению источника — отказ (PFA-1.2).
+NEGATION_TOKENS: frozenset[str] = frozenset({"не", "нет", "без"})
+
+#: Пунктуация, снимаемая с краёв токена при поиске отрицания.
+_TOKEN_PUNCT = ".,;:!?\"'()«»…-–—"
+
 #: Статусы проверки цитаты.
 QuoteStatus = Literal["confirmed", "not_found", "too_short"]
 QUOTE_CONFIRMED: QuoteStatus = "confirmed"
@@ -140,6 +146,41 @@ def paragraph_anchor(source_text: str, number: int) -> str | None:
 _MARKER = "\u0000"
 
 
+def strip_negations(normalized: str) -> str | None:
+    """Убрать отрицательные частицы `не`/`нет`/`без` из нормализованного текста.
+
+    Args:
+        normalized: Нормализованный текст (нижний регистр, пробелы сжаты).
+
+    Returns:
+        Текст без частиц или None, если частиц не было.
+    """
+    tokens = normalized.split(" ")
+    kept = [token for token in tokens if token.strip(_TOKEN_PUNCT) not in NEGATION_TOKENS]
+    if len(kept) == len(tokens):
+        return None
+    return " ".join(kept).strip()
+
+
+def _added_negation(needle: str, haystack: str) -> QuoteCheck | None:
+    """Поймать добавленное отрицание: цитата с `не`/`нет`/`без` против источника.
+
+    Точное вхождение такое не ловит: «выросло» — подстрока «не выросло».
+    Если снятие частиц из цитаты даёт текст источника (точно или по числам с
+    допуском), значит единственное отличие — добавленное отрицание: отказ.
+    """
+    stripped = strip_negations(needle)
+    if stripped is None:
+        return None
+    reason = "цитата добавляет отрицание к утверждению источника (не/нет/без)"
+    if stripped in haystack:
+        return QuoteCheck(QUOTE_NOT_FOUND, reason, kind="negation")
+    tolerant = _tolerant_number_match(stripped, haystack)
+    if tolerant is not None and tolerant.confirmed:
+        return QuoteCheck(QUOTE_NOT_FOUND, reason, kind="negation")
+    return None
+
+
 def _skeleton(text: str) -> tuple[str, list[Quantity]]:
     """Заменить числа на маркеры; вернуть скелет текста и список чисел."""
     quantities: list[Quantity] = []
@@ -223,6 +264,9 @@ def check_quote(
     haystack = normalize_text(source_text)
     if needle in haystack:
         return QuoteCheck(QUOTE_CONFIRMED, "цитата найдена в источнике дословно")
+    negation = _added_negation(needle, haystack)
+    if negation is not None:
+        return negation
     tolerant = _tolerant_number_match(needle, haystack)
     if tolerant is not None:
         return tolerant
