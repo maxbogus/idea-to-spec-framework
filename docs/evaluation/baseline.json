@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "ids": [
+    "CRIT-02-detects-uncovered-business-requirement",
+    "SA-04-chat-dialogue-role"
+  ]
+}

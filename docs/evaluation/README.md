@@ -671,3 +671,19 @@ ORCH-04 пропали `assumptions` и `next`, в ORCH-05 — `artifacts`, `ass
 стала проходить кейс — уберите его из `KNOWN_MODEL_FAILURES`. Если новый кейс
 провалился и это свойство модели, а не контракта — добавьте его в список с
 комментарием-причиной.
+
+## Baseline-diff: new / known / resolved
+
+`docs/evaluation/baseline.json` — набор известных провалов; `scripts/idea_to_spec/baseline.py`
+сравнивает с ним провалы нового отчёта: `new` (провал вне baseline — регрессия
+или новый кейс), `known` (известный), `resolved` (был в baseline, теперь проходит).
+Идентификатор — `id` кейса, поэтому порядок строк в отчёте на результат не влияет.
+
+```bash
+uv run python scripts/summarize_eval.py docs/evaluation/eval-qwen3-8b.json \
+  --baseline docs/evaluation/baseline.json          # diff в сводке
+uv run python scripts/summarize_eval.py docs/evaluation/eval-qwen3-8b.json \
+  --write-baseline docs/evaluation/baseline.json    # зафиксировать провалы
+```
+
+`--json` отдаёт `details.baseline_diff` рядом с метриками (`summarize(..., baseline_path=...)`).

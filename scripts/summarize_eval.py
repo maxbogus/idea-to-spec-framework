@@ -22,6 +22,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from idea_to_spec.baseline import diff_against_baseline, load_baseline, save_baseline  # noqa: E402
 from idea_to_spec.json_output import emit  # noqa: E402
 from idea_to_spec.metrics import (  # noqa: E402
     PSI_DRIFT_THRESHOLD,
@@ -146,11 +147,13 @@ def _contract_counts(contract: dict[str, Any], lower: str) -> tuple[int, int, in
     return tp, fn, fp, tn
 
 
-def summarize(report_path: Path) -> dict[str, Any]:
+def summarize(report_path: Path, baseline_path: Path | None = None) -> dict[str, Any]:
     """Посчитать сводные метрики по отчёту promptfoo.
 
     Args:
         report_path: Путь к JSON-отчёту.
+        baseline_path: Путь к baseline.json; если задан — добавить baseline_diff
+            (new / known / resolved против baseline).
 
     Returns:
         Словарь с метриками.
@@ -223,7 +226,7 @@ def summarize(report_path: Path) -> dict[str, Any]:
     rec = recall(item_tp, item_fn)
     case_pr_auc = pr_auc(pr_scores, pr_labels) if pr_scores else 0.0
 
-    return {
+    summary: dict[str, Any] = {
         "report": str(report_path),
         "total": total,
         "passed": passed,
@@ -252,6 +255,12 @@ def summarize(report_path: Path) -> dict[str, Any]:
         "mode_violations": mode_violations,
         "failed_cases": failures,
     }
+    if baseline_path is not None:
+        summary["baseline_diff"] = {
+            "baseline": str(baseline_path),
+            **diff_against_baseline(failures, load_baseline(baseline_path)["ids"]),
+        }
+    return summary
 
 
 def _load_results(report_path: Path) -> list[dict[str, Any]]:
@@ -417,6 +426,19 @@ def render(summary: dict[str, Any]) -> str:
         lines.extend(["", "Провалившиеся кейсы:"])
         lines.extend(f"  - {case_id}" for case_id in summary["failed_cases"])
 
+    diff = summary.get("baseline_diff")
+    if diff:
+        lines.extend(
+            [
+                "",
+                f"Baseline-diff ({diff['baseline']}):",
+                f"  new:      {len(diff['new'])}"
+                + (f" — {', '.join(diff['new'])}" if diff["new"] else ""),
+                f"  known:    {len(diff['known'])}",
+                f"  resolved: {len(diff['resolved'])}",
+            ]
+        )
+
     lines.extend(
         [
             "",
@@ -427,28 +449,65 @@ def render(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _parse_args(argv: list[str]) -> tuple[list[str], bool, str | None, str | None]:
+    """Разобрать аргументы CLI: позиционные и флаги.
+
+    Args:
+        argv: Аргументы командной строки (без имени программы).
+
+    Returns:
+        Кортеж (позиционные, --json, --baseline, --write-baseline).
+    """
+    positional: list[str] = []
+    want_json = False
+    baseline: str | None = None
+    write_baseline: str | None = None
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--json":
+            want_json = True
+            index += 1
+        elif arg in {"--baseline", "--write-baseline"} and index + 1 < len(argv):
+            value = argv[index + 1]
+            if arg == "--baseline":
+                baseline = value
+            else:
+                write_baseline = value
+            index += 2
+        else:
+            positional.append(arg)
+            index += 1
+    return positional, want_json, baseline, write_baseline
+
+
 def main() -> int:
     """Точка входа CLI.
 
     Returns:
         0 — сводка построена; 1 — ошибка разбора.
     """
-    argv = sys.argv[1:]
-    want_json = "--json" in argv
-    positional = [arg for arg in argv if arg != "--json"]
+    positional, want_json, baseline_arg, write_baseline_arg = _parse_args(sys.argv[1:])
     if not positional:
-        print("Использование: summarize_eval.py <путь к JSON-отчёту> [--json]")
+        print(
+            "Использование: summarize_eval.py <путь к JSON-отчёту> [--json] "
+            "[--baseline <baseline.json>] [--write-baseline <baseline.json>]"
+        )
         return 1
 
     report_path = Path(positional[0])
+    baseline_path = Path(baseline_arg) if baseline_arg else None
     try:
-        summary = summarize(report_path)
+        summary = summarize(report_path, baseline_path=baseline_path)
     except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
         if want_json:
             emit(ok=False, problems=[f"Не удалось разобрать отчёт: {exc}"], details={})
             return 1
         print(f"[FAIL] Не удалось разобрать отчёт: {exc}")
         return 1
+
+    if write_baseline_arg:
+        save_baseline(Path(write_baseline_arg), summary["failed_cases"])
 
     if want_json:
         emit(ok=True, problems=[], details=summary)
