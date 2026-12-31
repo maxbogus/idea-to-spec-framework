@@ -730,7 +730,7 @@ def _fact_check() -> str:
                     {
                         "claim": "Клиенты любят приложение",
                         "artifact": "brief",
-                        "status": "допущение",
+                        "status": "требует проверки",
                         "confidence": "suspected",
                         "source": "",
                         "reason": "нет источника, требует проверки",

@@ -54,7 +54,7 @@ def test_writer_renders_confidence_column(tmp_path: Path) -> None:
                     {
                         "claim": "Отклик 300 мс",
                         "artifact": "NFR-1",
-                        "status": "допущение",
+                        "status": "требует проверки",
                         "confidence": "suspected",
                         "source": "",
                         "reason": "Источник не задан",

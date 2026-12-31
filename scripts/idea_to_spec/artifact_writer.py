@@ -1115,7 +1115,7 @@ def _apply_validation_fact_check(text: str, answer: Mapping[str, Any]) -> str:
     if not entries:
         return text
 
-    counts = {"подтверждено": 0, "допущение": 0, "нет данных": 0}
+    counts = {"подтверждено": 0, "требует проверки": 0, "нет данных": 0}
     lines = [
         "## Находки",
         "",
@@ -1142,7 +1142,7 @@ def _apply_validation_fact_check(text: str, answer: Mapping[str, Any]) -> str:
     summary = {
         "Всего утверждений": len(entries),
         "Подтверждено": counts["подтверждено"],
-        "Допущения": counts["допущение"],
+        "Требует проверки": counts["требует проверки"],
         "Нет данных": counts["нет данных"],
     }
     for label, value in summary.items():
@@ -1648,7 +1648,7 @@ def _write_hallucination_log(
 ) -> list[str]:
     """Собрать `hallucination-log.md` из находок fact-check.
 
-    В журнал идут утверждения, которые fact-check понизил (допущение / нет
+    В журнал идут утверждения, которые fact-check понизил (требует проверки / нет
     данных) — «додуманное» и не подтверждённое источником.
 
     Args:

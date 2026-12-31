@@ -43,3 +43,21 @@ acceptance_criteria:
 
 - Виды отказа не переводятся на английский: отчёт читает человек.
 - Порог пересказа сам по себе здесь не калибруется — только фиксируется.
+
+## Что сделано (2026-12-31)
+
+- [x] `scripts/idea_to_spec/verdicts.py` — таблица `KINDS` (вид → подпись и
+      владелец исправления), `label_of`/`fix_of`, константы видов.
+- [x] `methods/fact-hypothesis-forecast.md` — таблица видов и порог пересказа
+      одним числом `0.8` (он же в `subagents/fact-check.md`).
+- [x] `templates/validation-report.md` — колонки «Вид отказа» и «Владелец
+      исправления».
+- [x] `tests/test_verdict_kinds.py` — новый `kind` без записи в таблице валит
+      тест; таблица метода совпадает с кодом.
+- [x] Единый словарь статусов: подтверждено / требует проверки / нет данных —
+      `допущение` → `требует проверки` в `fact-check.md`, `validation-report.md`,
+      `artifact_writer`, `mock_provider`, eval-контрактах FC-01/FC-02 и golden.
+
+**Проверки:** `pytest -m 'not slow and not taskhub'` — 1024 passed (+4);
+`make lint-py` — чисто; `make eval-mock` — 44 passed; `make check-prompt-hash`,
+`make check-artifact-contract`, `make check-sources-runs` — OK.

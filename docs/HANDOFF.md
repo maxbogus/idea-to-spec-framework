@@ -6,6 +6,36 @@
 > а не место разработки фреймворка. Все измерения — на локальной модели
 > `qwen3:8b` через Ollama (RTX 5060, 8 ГБ).
 
+## PFA-1.3 (2026-12-31): виды отказа, владелец исправления, единый словарь статусов
+
+**Закрыт PFA-1.3: у отказа есть имя и владелец, словарь статусов один.**
+
+- `scripts/idea_to_spec/verdicts.py` — таблица `KINDS` (вид → подпись и владелец
+  исправления: промпт / схема / контекст / расчёт / проверка), `label_of` /
+  `fix_of`, константы видов; `not_found`, `too_short`, `number_mismatch`,
+  `negation`, `no_relevant_sources`;
+- `methods/fact-hypothesis-forecast.md` — таблица «вид отказа → владелец
+  исправления», порог пересказа одним числом `0.8` (он же в
+  `subagents/fact-check.md`);
+- `templates/validation-report.md` — колонки «Вид отказа» и «Владелец
+  исправления»; статус факта переименован `допущение` → `требует проверки`
+  (единый словарь: подтверждено / требует проверки / нет данных);
+- словарь статусов проведён через `subagents/fact-check.md`,
+  `artifact_writer._apply_validation_fact_check`, `mock_provider`,
+  eval-контракты FC-01/FC-02 и golden `quality.json`; `prompt-hashes.json`
+  пересобран;
+- тесты — `tests/test_verdict_kinds.py` (4): каждый `kind` из кода есть в
+  таблице, у вида есть подпись и владелец, таблица метода совпадает с кодом.
+
+**Проверки:** `pytest -m 'not slow and not taskhub'` — 1024 passed (+4);
+`make lint-py` — чисто; `make eval-mock` — 44 passed; `make check-prompt-hash`,
+`make check-artifact-contract`, `make check-sources-runs`, `check-refs`,
+`check-gates`, `check-schemas` — OK. `make check` блокирует давний `check-sync`:
+`scripts/quality_gates.py` и `templates/quality-gates.schema.json` из `6a924ec`
+не подключены (к PFA-1.3 отношения не имеют).
+
+**Дальше:** PFA-1.4 — `check-sources`: дословность цитат проверяет код.
+
 ## PFA-1.2 (2026-12-31): отрицание и минимальная длина цитаты
 
 **Закрыт PFA-1.2: добавленное отрицание ловится кодом.**

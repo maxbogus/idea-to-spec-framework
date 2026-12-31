@@ -78,7 +78,7 @@ def test_golden_labels_match_metrics() -> None:
 def test_extract_findings_from_fact_check_outputs() -> None:
     """Находки fact-check лежат в outputs.findings."""
     output = _output_with_findings(
-        [{"claim": "X", "status": "допущение", "source": "", "reason": "нет источника"}]
+        [{"claim": "X", "status": "требует проверки", "source": "", "reason": "нет источника"}]
     )
     findings = extract_findings(output)
     assert len(findings) == 1
@@ -97,7 +97,7 @@ def test_extract_findings_from_critic_top_level() -> None:
 
 def test_extract_findings_handles_markdown_fence() -> None:
     """JSON в ```json-обёртке тоже разбирается."""
-    payload = _output_with_findings([{"claim": "X", "status": "допущение", "reason": "r"}])
+    payload = _output_with_findings([{"claim": "X", "status": "требует проверки", "reason": "r"}])
     assert len(extract_findings("```json\n" + payload + "\n```")) == 1
 
 
@@ -134,7 +134,7 @@ def test_summarize_reports_quality_metrics(tmp_path: Path) -> None:
 def test_cli_json_includes_quality_metrics(tmp_path: Path) -> None:
     """`summarize_eval --json` отдаёт метрики качества находок."""
     output = _output_with_findings(
-        [{"claim": "A", "status": "допущение", "source": "", "reason": "нет источника"}]
+        [{"claim": "A", "status": "требует проверки", "source": "", "reason": "нет источника"}]
     )
     report = _report(tmp_path, output)
     completed = subprocess.run(

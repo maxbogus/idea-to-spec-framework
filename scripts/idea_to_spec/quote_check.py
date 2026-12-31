@@ -72,8 +72,8 @@ class QuoteCheck:
     Attributes:
         status: `confirmed` | `not_found` | `too_short`.
         reason: Человекочитаемая причина.
-        kind: Вид отказа (`not_found`, `too_short`, `number_mismatch`) или
-            пусто при подтверждении.
+        kind: Вид отказа (`not_found`, `too_short`, `number_mismatch`,
+            `negation`) или пусто при подтверждении; см. `verdicts.KINDS`.
     """
 
     status: QuoteStatus

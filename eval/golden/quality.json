@@ -28,7 +28,7 @@
       "id": "assumption-with-reason",
       "finding": {
         "claim": "Клиенты любят приложение",
-        "status": "допущение",
+        "status": "требует проверки",
         "source": "",
         "reason": "Источник не найден"
       },
