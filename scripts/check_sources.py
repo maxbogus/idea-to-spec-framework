@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
                 "skipped": result.skipped,
                 "sources": result.sources,
                 "references": result.references,
+                "quotes_checked": result.quotes_checked,
+                "quotes_confirmed": result.quotes_confirmed,
                 "warnings": result.warnings,
             },
         )
@@ -79,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(
         f"check-sources: OK ({args.run_dir}) — источников {result.sources}, "
-        f"ссылок {result.references}"
+        f"ссылок {result.references}, цитат {result.quotes_confirmed}/{result.quotes_checked}"
     )
     for warning in result.warnings:
         print(f"  ~ {warning}")

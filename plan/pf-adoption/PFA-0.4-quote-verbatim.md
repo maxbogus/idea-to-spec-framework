@@ -40,3 +40,26 @@ acceptance_criteria:
 
 - Лемматизация не внедряется: сравнение по точным словам.
 - Пересказ с покрытием слов — отдельная задача PFA-1.
+
+## Что сделано (2026-12-31)
+
+- [x] `scripts/idea_to_spec/quote_check.py` — нормализация
+      (`normalize_text`: регистр, `ё` → `е`, кавычки всех видов → `"`,
+      дефисы/тире → `-`, пробелы/переносы → один пробел, невидимые символы),
+      `MIN_QUOTE_CHARS = 20`, `check_quote` → `confirmed` / `not_found` /
+      `too_short` с причиной, `split_paragraphs`/`paragraph_anchor` для `#pN`.
+- [x] Встроено в `sources_check.check_run_sources`: цитаты-ссылки
+      `«цитата» (S-NNN#pN)` в артефактах проверяются по абзацу источника;
+      пересказ, короткая цитата и нерезолвящийся якорь — проблемы гейта.
+      Счётчики `quotes_checked` / `quotes_confirmed` — в выводе и `--json`.
+- [x] `templates/sources-readme.md` — контракт синтаксиса цитаты-ссылки.
+- [x] `tests/test_quote_check.py` — 13 тестов: `ё`+«ёлочки», пересказ →
+      `not_found`, `too_short` (включая пустую и границу `MIN_QUOTE_CHARS`),
+      перенос строки, разные тире, абзацы/якорь, встроенная проверка
+      (подтверждена / пересказ / короткая / плохой якорь).
+
+**Проверки:** `make lint-py` — ruff + mypy strict чисто; `pytest -m 'not slow
+and not taskhub'` — 998 passed (было 985, +13); `make check-sources-runs` — OK
+на всех прогонах `output/`; `check-public`, `check-refs`, `check-prompt-hash`,
+`check-sync` (без новых находок) — OK.
+

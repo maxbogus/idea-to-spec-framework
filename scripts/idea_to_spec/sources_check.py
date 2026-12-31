@@ -22,6 +22,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from idea_to_spec.quote_check import (
+    QUOTED_CITATION_RE,
+    check_quote,
+    normalize_text,
+    paragraph_anchor,
+)
 from idea_to_spec.source_manifest import (
     ALLOWED_STATUSES,
     MANIFEST_NAME,
@@ -60,6 +66,8 @@ class SourcesCheckResult:
         warnings: Пропуски с причиной (файлы `raw/` без записи).
         sources: Число источников (эффективных записей манифеста).
         references: Сколько ссылок `S-NNN` найдено в артефактах.
+        quotes_checked: Сколько цитат-ссылок `«…» (S-NNN#pN)` проверено.
+        quotes_confirmed: Сколько из них подтверждено дословно.
     """
 
     run_dir: Path
@@ -68,6 +76,8 @@ class SourcesCheckResult:
     warnings: list[str]
     sources: int
     references: int
+    quotes_checked: int = 0
+    quotes_confirmed: int = 0
 
 
 def _parse_manifest(manifest: Path) -> tuple[list[tuple[int, dict[str, Any]]], list[str]]:
@@ -220,6 +230,61 @@ def _orphans(sources: Path, effective: dict[str, dict[str, Any]]) -> list[str]:
     return warnings
 
 
+def _quote_checks(
+    run_dir: Path,
+    sources: Path,
+    effective: dict[str, dict[str, Any]],
+) -> tuple[int, int, list[str]]:
+    """Проверить дословность цитат-ссылок `«…» (S-NNN[#pN])` в артефактах.
+
+    Ссылка вне манифеста и отсутствующий файл уже отмечены другими проверками,
+    поэтому здесь такие цитаты пропускаются (без двойного сообщения).
+
+    Args:
+        run_dir: Каталог прогона.
+        sources: Каталог `sources/`.
+        effective: Эффективные записи манифеста.
+
+    Returns:
+        Тройка: проверено цитат, подтверждено дословно, проблемы.
+    """
+    problems: list[str] = []
+    checked = 0
+    confirmed = 0
+    for path in sorted(run_dir.glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        for match in QUOTED_CITATION_RE.finditer(text):
+            quote = match.group("guillemet") or match.group("straight") or ""
+            source_id = match.group("source")
+            para = match.group("para")
+            entry = effective.get(source_id)
+            if entry is None:
+                continue
+            file_field = str(entry.get("file") or "")
+            target = sources / file_field
+            if not file_field or not target.is_file():
+                continue
+            source_text = target.read_text(encoding="utf-8")
+            anchor = source_id
+            if para is not None:
+                anchor = f"{source_id}#p{para}"
+                anchored = paragraph_anchor(source_text, int(para))
+                if anchored is None:
+                    problems.append(f"{anchor}: абзац не найден в источнике ({path.name})")
+                    continue
+                source_text = anchored
+            checked += 1
+            result = check_quote(quote, source_text)
+            if result.confirmed:
+                confirmed += 1
+            else:
+                snippet = normalize_text(quote)[:40]
+                problems.append(
+                    f"цитата «{snippet}…» ({anchor}): {result.reason} ({path.name})"
+                )
+    return checked, confirmed, problems
+
+
 def check_run_sources(run_dir: Path) -> SourcesCheckResult:
     """Проверить источники прогона.
 
@@ -247,6 +312,8 @@ def check_run_sources(run_dir: Path) -> SourcesCheckResult:
         _check_entry(entry, sources, problems)
     total_refs, ref_problems = _artifact_references(run_dir, set(effective))
     problems.extend(ref_problems)
+    quotes_checked, quotes_confirmed, quote_problems = _quote_checks(run_dir, sources, effective)
+    problems.extend(quote_problems)
     warnings = _orphans(sources, effective)
     return SourcesCheckResult(
         run_dir=run_dir,
@@ -255,4 +322,6 @@ def check_run_sources(run_dir: Path) -> SourcesCheckResult:
         warnings=warnings,
         sources=len(effective),
         references=total_refs,
+        quotes_checked=quotes_checked,
+        quotes_confirmed=quotes_confirmed,
     )
