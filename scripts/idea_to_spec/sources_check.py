@@ -16,6 +16,8 @@
 Дословность цитат (`«…» (S-NNN#pN)`) проверяет код (PFA-0.4/1.4).
 Пересмотр оснований по хешу — `review_run_sources` / `check_sources.py --review`
 (PFA-2.2): сравнивает записанный `sha256` с текущим файлом.
+Оглавление источников — `render_sources_index` / `make sources-index` (PFA-2.3):
+таблица из манифеста и ссылок `S-*`.
 """
 
 from __future__ import annotations
@@ -395,6 +397,103 @@ def review_run_sources(run_dir: Path) -> list[SourceReview]:
             )
         )
     return reviews
+
+
+#: Имя генерируемого оглавления источников (внутри `sources/`).
+INDEX_NAME = "index.md"
+
+
+def _index_cell(value: str) -> str:
+    """Ячейка markdown-таблицы: без переводов строк и с экранированной `|`."""
+    return " ".join(value.split()).replace("|", "\\|")
+
+
+def _artifact_usage(run_dir: Path) -> dict[str, list[str]]:
+    """Карта «source_id → файлы артефактов, где он упомянут» (`.md` в корне).
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Отображение «S-NNN → отсортированные имена файлов».
+    """
+    usage: dict[str, set[str]] = {}
+    for path in sorted(run_dir.glob("*.md")):
+        for ref in _REF_RE.findall(path.read_text(encoding="utf-8")):
+            usage.setdefault(ref, set()).add(path.name)
+    return {sid: sorted(names) for sid, names in usage.items()}
+
+
+def render_sources_index(run_dir: Path) -> str:
+    """Собрать `sources/index.md` из манифеста и ссылок `S-*` (PFA-2.3).
+
+    Строка на источник (последняя запись по id действует): id, название,
+    дата, статус и где использован (файлы артефактов со ссылкой `S-NNN`).
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Markdown-таблица; пустая строка, если манифеста нет или он пуст.
+    """
+    sources = sources_dir(run_dir)
+    manifest = sources / MANIFEST_NAME
+    if not manifest.is_file():
+        return ""
+    entries, _parse_problems = _parse_manifest(manifest)
+    problems: list[str] = []
+    effective = _effective_entries(entries, problems)
+    if not effective:
+        return ""
+    usage = _artifact_usage(run_dir)
+    lines = [
+        "# Оглавление источников",
+        "",
+        "> Генерируется из `sources/manifest.jsonl` (`make sources-index RUN=<run-id>`).",
+        "> Не править вручную: источник истины — манифест.",
+        "",
+        "| ID | Название | Дата | Статус | Где использован |",
+        "|---|---|---|---|---|",
+    ]
+    for sid in sorted(effective):
+        entry = effective[sid]
+        title = str(entry.get("title") or "").strip()
+        if not title:
+            file_field = str(entry.get("file") or "").strip()
+            title = (
+                Path(file_field).name
+                if file_field
+                else (str(entry.get("url") or "").strip() or "—")
+            )
+        date = str(entry.get("retrieved") or "").strip() or "—"
+        status = str(entry.get("status") or "").strip() or "—"
+        used_in = ", ".join(usage.get(sid, [])) or "—"
+        lines.append(
+            f"| `{sid}` | {_index_cell(title)} | {_index_cell(date)} "
+            f"| {_index_cell(status)} | {_index_cell(used_in)} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def write_sources_index(run_dir: Path) -> tuple[Path | None, bool]:
+    """Записать `sources/index.md` (только если содержимое изменилось).
+
+    Идемпотентность: без изменений манифеста/ссылок файл не переписывается.
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Пара «путь к index.md или None» и «файл изменён».
+    """
+    content = render_sources_index(run_dir)
+    if not content:
+        return None, False
+    path = sources_dir(run_dir) / INDEX_NAME
+    if path.is_file() and path.read_text(encoding="utf-8") == content:
+        return path, False
+    path.write_text(content, encoding="utf-8")
+    return path, True
 
 
 def check_run_sources(run_dir: Path) -> SourcesCheckResult:
