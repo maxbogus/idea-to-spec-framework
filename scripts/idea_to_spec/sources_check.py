@@ -1,0 +1,258 @@
+"""Проверка папки источников прогона (PFA-0.3).
+
+Зачем. Манифест без проверки — просто файл. Здесь структура источников
+проверяется машиной, чтобы основание нельзя было «потерять» молча:
+
+- `manifest.jsonl` — поля контракта, дубль `source_id` (последняя запись по id
+  действует, но сам дубль — дефект), формат `sha256`/даты, словарь статусов;
+- файл из `file` существует, `sha256` совпадает с байтами файла;
+- внешний источник (`url` непустой) не бывает «подтверждено»;
+- каждое `S-NNN` в артефактах прогона есть в манифесте;
+- файлы `raw/` без записи в манифесте — пропуск с причиной (предупреждение).
+
+Нет папки `sources/` — пропуск с сообщением (старые прогоны не ломаются).
+Дословность цитат — PFA-0.4, здесь только структура и ссылки.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from idea_to_spec.source_manifest import (
+    ALLOWED_STATUSES,
+    MANIFEST_NAME,
+    RAW_DIRNAME,
+    SOURCE_ID_RE,
+    sha256_bytes,
+    sources_dir,
+)
+
+#: Обязательные поля записи манифеста (контракт `templates/sources-readme.md`).
+REQUIRED_FIELDS: tuple[str, ...] = (
+    "source_id",
+    "file",
+    "url",
+    "retrieved",
+    "kind",
+    "license",
+    "sha256",
+    "status",
+    "added_by",
+)
+
+_HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_REF_RE = re.compile(r"\bS-\d+\b")
+
+
+@dataclass(frozen=True)
+class SourcesCheckResult:
+    """Итог проверки источников одного прогона.
+
+    Attributes:
+        run_dir: Проверенный прогон.
+        skipped: `sources/` нет — проверять нечего (старый прогон).
+        problems: Дефекты, роняющие гейт.
+        warnings: Пропуски с причиной (файлы `raw/` без записи).
+        sources: Число источников (эффективных записей манифеста).
+        references: Сколько ссылок `S-NNN` найдено в артефактах.
+    """
+
+    run_dir: Path
+    skipped: bool
+    problems: list[str]
+    warnings: list[str]
+    sources: int
+    references: int
+
+
+def _parse_manifest(manifest: Path) -> tuple[list[tuple[int, dict[str, Any]]], list[str]]:
+    """Разобрать манифест построчно, собрав проблемы вместо исключения.
+
+    Args:
+        manifest: Путь к `manifest.jsonl`.
+
+    Returns:
+        Пары «номер строки, запись» и список проблем разбора.
+    """
+    entries: list[tuple[int, dict[str, Any]]] = []
+    problems: list[str] = []
+    for line_no, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError as exc:
+            problems.append(f"manifest.jsonl:{line_no}: невалидный JSON ({exc})")
+            continue
+        if not isinstance(parsed, dict):
+            problems.append(f"manifest.jsonl:{line_no}: ожидался JSON-объект")
+            continue
+        entries.append((line_no, parsed))
+    return entries, problems
+
+
+def _effective_entries(
+    entries: list[tuple[int, dict[str, Any]]],
+    problems: list[str],
+) -> dict[str, dict[str, Any]]:
+    """Собрать эффективные записи: последняя по `source_id` действует.
+
+    Args:
+        entries: Разобранные записи с номерами строк.
+        problems: Список проблем, куда добавляются дубли и неверный id.
+
+    Returns:
+        «source_id → запись» (последняя по файлу).
+    """
+    seen: dict[str, int] = {}
+    effective: dict[str, dict[str, Any]] = {}
+    for line_no, entry in entries:
+        sid = str(entry.get("source_id") or "")
+        if not sid:
+            problems.append(f"manifest.jsonl:{line_no}: нет source_id")
+            continue
+        if not SOURCE_ID_RE.match(sid):
+            problems.append(f"manifest.jsonl:{line_no}: source_id {sid!r} не в формате S-NNN")
+            continue
+        if sid in seen:
+            problems.append(f"дубль source_id {sid} (строки {seen[sid]} и {line_no})")
+        else:
+            seen[sid] = line_no
+        effective[sid] = entry  # последняя запись по id действует
+    return effective
+
+
+def _check_entry(entry: dict[str, Any], sources: Path, problems: list[str]) -> None:
+    """Проверить одну эффективную запись манифеста.
+
+    Args:
+        entry: Запись манифеста.
+        sources: Каталог `sources/`.
+        problems: Список проблем, куда добавляются дефекты.
+    """
+    sid = str(entry.get("source_id") or "?")
+    for field in REQUIRED_FIELDS:
+        if field not in entry:
+            problems.append(f"{sid}: нет поля {field!r}")
+
+    status = str(entry.get("status") or "")
+    if status not in ALLOWED_STATUSES:
+        problems.append(f"{sid}: недопустимый статус {status!r}")
+
+    url = str(entry.get("url") or "").strip()
+    if url and status == "подтверждено":
+        problems.append(f"{sid}: внешний источник (url) не может быть «подтверждено»")
+
+    sha = str(entry.get("sha256") or "")
+    if sha and not _HEX64_RE.match(sha):
+        problems.append(f"{sid}: sha256 не 64 hex")
+
+    retrieved = str(entry.get("retrieved") or "")
+    if retrieved and not _DATE_RE.match(retrieved):
+        problems.append(f"{sid}: retrieved {retrieved!r} не в формате ГГГГ-ММ-ДД")
+
+    file_field = str(entry.get("file") or "")
+    if not file_field and not url:
+        problems.append(f"{sid}: нет ни file, ни url")
+    if file_field:
+        target = sources / file_field
+        if not target.is_file():
+            problems.append(f"{sid}: файл не найден: sources/{file_field}")
+        elif sha:
+            actual = sha256_bytes(target.read_bytes())
+            if actual.lower() != sha.lower():
+                problems.append(
+                    f"{sid}: sha256 не совпадает (манифест {sha[:12]}…, файл {actual[:12]}…)"
+                )
+
+
+def _artifact_references(run_dir: Path, ids: set[str]) -> tuple[int, list[str]]:
+    """Найти ссылки `S-NNN` в артефактах прогона и сверить с манифестом.
+
+    Args:
+        run_dir: Каталог прогона.
+        ids: Идентификаторы из манифеста.
+
+    Returns:
+        Пары «всего вхождений ссылок» и «проблемы (ссылка вне манифеста)».
+    """
+    problems: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    total = 0
+    for path in sorted(run_dir.glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        for ref in _REF_RE.findall(text):
+            total += 1
+            if ref not in ids and (ref, path.name) not in seen:
+                seen.add((ref, path.name))
+                problems.append(f"ссылка {ref} вне манифеста ({path.name})")
+    return total, problems
+
+
+def _orphans(sources: Path, effective: dict[str, dict[str, Any]]) -> list[str]:
+    """Файлы `raw/` без записи в манифесте — пропуск с причиной.
+
+    Args:
+        sources: Каталог `sources/`.
+        effective: Эффективные записи манифеста.
+
+    Returns:
+        Список предупреждений.
+    """
+    raw_dir = sources / RAW_DIRNAME
+    if not raw_dir.is_dir():
+        return []
+    referenced = {
+        str(entry.get("file") or "").replace("\\", "/").strip() for entry in effective.values()
+    }
+    warnings: list[str] = []
+    for path in sorted(raw_dir.iterdir()):
+        if not path.is_file():
+            continue
+        rel = f"{RAW_DIRNAME}/{path.name}"
+        if rel not in referenced:
+            warnings.append(f"пропущен {rel}: нет записи в манифесте")
+    return warnings
+
+
+def check_run_sources(run_dir: Path) -> SourcesCheckResult:
+    """Проверить источники прогона.
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Результат проверки (проблемы, пропуски, счётчики).
+    """
+    sources = sources_dir(run_dir)
+    if not sources.is_dir():
+        return SourcesCheckResult(run_dir, True, [], [], 0, 0)
+
+    manifest = sources / MANIFEST_NAME
+    if not manifest.is_file():
+        return SourcesCheckResult(
+            run_dir, False, ["sources/manifest.jsonl отсутствует"], [], 0, 0
+        )
+
+    problems: list[str] = []
+    entries, parse_problems = _parse_manifest(manifest)
+    problems.extend(parse_problems)
+    effective = _effective_entries(entries, problems)
+    for entry in effective.values():
+        _check_entry(entry, sources, problems)
+    total_refs, ref_problems = _artifact_references(run_dir, set(effective))
+    problems.extend(ref_problems)
+    warnings = _orphans(sources, effective)
+    return SourcesCheckResult(
+        run_dir=run_dir,
+        skipped=False,
+        problems=problems,
+        warnings=warnings,
+        sources=len(effective),
+        references=total_refs,
+    )

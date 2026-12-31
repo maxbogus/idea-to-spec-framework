@@ -59,7 +59,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates record-source bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates record-source check-sources check-sources-runs bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -103,7 +103,7 @@ render-all: ## Отрендерить диаграммы всех прогоно
 	done; \
 	if [ $$found -eq 0 ]; then echo "Нет прогонов с диаграммами в $(OUT_ROOT)/"; fi
 
-check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-pipeline check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-runs check-dor-runs ## Полная проверка раздатки и диаграмм
+check: check-prereqs check-refs check-fences check-diagrams check-bpmn check-sync check-skills check-gates check-pipeline check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-runs check-dor-runs check-sources-runs ## Полная проверка раздатки и диаграмм
 
 check-refs: ## Проверить, что все ссылки на md/mmd резолвятся
 	@ok=1; \
@@ -200,6 +200,23 @@ backfill-gates: ## Бэкфилл §«Гейты» в прогоны OUT_ROOT (E
 
 record-source: ## Записать источник в манифест: make record-source RUN=auto-002 FILE=path|URL=url [KIND=..] [LICENSE=..] [STATUS=..] [ADDED_BY=..] [NOTE=..]
 	@$(PYTHON) $(SCRIPTS)/record_source.py "$(OUT_ROOT)/$(RUN)" $(if $(FILE),--file "$(FILE)",) $(if $(URL),--url "$(URL)",) $(if $(KIND),--kind "$(KIND)",) $(if $(LICENSE),--license "$(LICENSE)",) $(if $(STATUS),--status "$(STATUS)",) $(if $(ADDED_BY),--added-by "$(ADDED_BY)",) $(if $(NOTE),--note "$(NOTE)",)
+
+check-sources: ## Проверить источники прогона: make check-sources RUN=auto-006
+	@$(PYTHON) $(SCRIPTS)/check_sources.py "$(OUT_ROOT)/$(RUN)"
+
+check-sources-runs: ## Проверить источники всех прогонов (OUT_ROOT; нет sources/ — пропуск)
+	@runs=$$($(PYTHON) $(SCRIPTS)/list_runs.py "$(OUT_ROOT)") || exit 1; \
+	ok=1; \
+	for r in $$runs; do \
+		if $(PYTHON) $(SCRIPTS)/check_sources.py "$(OUT_ROOT)/$$r" >/dev/null 2>&1; then \
+			echo "  check-sources: OK $$r"; \
+		else \
+			echo "  check-sources: FAIL $$r"; \
+			$(PYTHON) $(SCRIPTS)/check_sources.py "$(OUT_ROOT)/$$r" 2>&1 | sed 's/^/    /'; \
+			ok=0; \
+		fi; \
+	done; \
+	if [ $$ok -eq 1 ]; then echo "check-sources: OK"; else echo "check-sources: FAILED" >&2; exit 1; fi
 
 bench-gate: ## Стенд замеров гейта (слой C): детерминированный прогон A–E + сверка снимка
 	@uv run python scripts/bench_gate.py --mock --check
