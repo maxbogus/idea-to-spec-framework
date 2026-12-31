@@ -144,6 +144,20 @@ def test_check_sources_flags_paraphrase_quote(tmp_path: Path) -> None:
     assert any("не найдена" in problem for problem in result.problems)
 
 
+def test_absent_quote_fails_the_gate(tmp_path: Path) -> None:
+    """Подтверждённая цитата, которой нет в источнике, роняет гейт (PFA-1.4)."""
+    from check_sources import main
+
+    run = _run(
+        tmp_path,
+        "Основание: «Компания уверенно увеличивает прибыль каждый год» (S-001#p2).\n",
+    )
+    result = check_run_sources(run)
+    assert result.quotes_confirmed == 0
+    assert result.problems
+    assert main([str(run)]) == 1
+
+
 def test_check_sources_flags_short_quote(tmp_path: Path) -> None:
     """Встроенная проверка: слишком короткая цитата — проблема `too_short`."""
     run = _run(tmp_path, "Основание: «рост» (S-001#p2).\n")

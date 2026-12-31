@@ -6,12 +6,14 @@
 - `manifest.jsonl` — поля контракта, дубль `source_id` (последняя запись по id
   действует, но сам дубль — дефект), формат `sha256`/даты, словарь статусов;
 - файл из `file` существует, `sha256` совпадает с байтами файла;
-- внешний источник (`url` непустой) не бывает «подтверждено»;
+- внешний источник (`url` непустой или `kind: external`) не бывает
+  «подтверждено»;
 - каждое `S-NNN` в артефактах прогона есть в манифесте;
-- файлы `raw/` без записи в манифесте — пропуск с причиной (предупреждение).
+- файлы `raw/` без записи в манифесте — пропуск с причиной (предупреждение);
+- источник со статусом «не прочитано» — пропуск с причиной (предупреждение).
 
 Нет папки `sources/` — пропуск с сообщением (старые прогоны не ломаются).
-Дословность цитат — PFA-0.4, здесь только структура и ссылки.
+Дословность цитат (`«…» (S-NNN#pN)`) проверяет код (PFA-0.4/1.4).
 """
 
 from __future__ import annotations
@@ -137,6 +139,24 @@ def _effective_entries(
     return effective
 
 
+#: Виды источника, означающие внешний (наравне с непустым `url`).
+_EXTERNAL_KINDS: frozenset[str] = frozenset({"external", "внешний"})
+
+
+def _is_external(entry: dict[str, Any]) -> bool:
+    """Внешний ли источник: непустой `url` или `kind` = external/внешний.
+
+    Args:
+        entry: Запись манифеста.
+
+    Returns:
+        True, если источник внешний и не может быть «подтверждено».
+    """
+    if str(entry.get("url") or "").strip():
+        return True
+    return str(entry.get("kind") or "").strip().lower() in _EXTERNAL_KINDS
+
+
 def _check_entry(entry: dict[str, Any], sources: Path, problems: list[str]) -> None:
     """Проверить одну эффективную запись манифеста.
 
@@ -155,8 +175,10 @@ def _check_entry(entry: dict[str, Any], sources: Path, problems: list[str]) -> N
         problems.append(f"{sid}: недопустимый статус {status!r}")
 
     url = str(entry.get("url") or "").strip()
-    if url and status == "подтверждено":
-        problems.append(f"{sid}: внешний источник (url) не может быть «подтверждено»")
+    if _is_external(entry) and status == "подтверждено":
+        problems.append(
+            f"{sid}: внешний источник (url или kind=external) не может быть «подтверждено»"
+        )
 
     sha = str(entry.get("sha256") or "")
     if sha and not _HEX64_RE.match(sha):
@@ -285,6 +307,24 @@ def _quote_checks(
     return checked, confirmed, problems
 
 
+def _unread_warnings(effective: dict[str, dict[str, Any]]) -> list[str]:
+    """Источники со статусом «не прочитано» — пропуск с причиной из `note`.
+
+    Args:
+        effective: Эффективные записи манифеста.
+
+    Returns:
+        Список предупреждений «S-NNN: не прочитано — причина».
+    """
+    warnings: list[str] = []
+    for sid in sorted(effective):
+        entry = effective[sid]
+        if str(entry.get("status") or "").strip() == "не прочитано":
+            note = str(entry.get("note") or "").strip() or "причина не указана"
+            warnings.append(f"{sid}: не прочитано — {note}")
+    return warnings
+
+
 def check_run_sources(run_dir: Path) -> SourcesCheckResult:
     """Проверить источники прогона.
 
@@ -314,7 +354,7 @@ def check_run_sources(run_dir: Path) -> SourcesCheckResult:
     problems.extend(ref_problems)
     quotes_checked, quotes_confirmed, quote_problems = _quote_checks(run_dir, sources, effective)
     problems.extend(quote_problems)
-    warnings = _orphans(sources, effective)
+    warnings = _orphans(sources, effective) + _unread_warnings(effective)
     return SourcesCheckResult(
         run_dir=run_dir,
         skipped=False,

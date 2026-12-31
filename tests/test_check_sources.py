@@ -151,6 +151,34 @@ def test_external_source_confirmed_is_flagged(tmp_path: Path) -> None:
     assert any("подтверждено" in problem and "S-001" in problem for problem in result.problems)
 
 
+def test_external_kind_cannot_be_confirmed(tmp_path: Path) -> None:
+    """Источник `kind: external` (даже без url) не может быть «подтверждено». """
+    data = b"# source"
+    run = _make_run(
+        tmp_path,
+        [_entry(data=data, kind="external", status="подтверждено")],
+        raw={"S-001.md": data},
+    )
+    result = check_run_sources(run)
+    assert any("подтверждено" in problem and "S-001" in problem for problem in result.problems)
+
+
+def test_unread_source_is_reported_with_reason(tmp_path: Path) -> None:
+    """Статус «не прочитано» — пропуск с причиной из `note` в предупреждениях."""
+    data = b"%PDF-1.4 scanned"
+    run = _make_run(
+        tmp_path,
+        [_entry(data=data, status="не прочитано", note="скан без текстового слоя")],
+        raw={"S-001.md": data},
+    )
+    result = check_run_sources(run)
+    assert result.problems == []
+    assert any(
+        "не прочитано" in warning and "скан без текстового слоя" in warning
+        for warning in result.warnings
+    )
+
+
 def test_no_sources_folder_is_skipped(tmp_path: Path) -> None:
     """Нет `sources/` — пропуск без проблем (старые прогоны не ломаются)."""
     run = tmp_path / "old"
