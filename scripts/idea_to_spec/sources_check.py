@@ -14,6 +14,8 @@
 
 Нет папки `sources/` — пропуск с сообщением (старые прогоны не ломаются).
 Дословность цитат (`«…» (S-NNN#pN)`) проверяет код (PFA-0.4/1.4).
+Пересмотр оснований по хешу — `review_run_sources` / `check_sources.py --review`
+(PFA-2.2): сравнивает записанный `sha256` с текущим файлом.
 """
 
 from __future__ import annotations
@@ -80,6 +82,30 @@ class SourcesCheckResult:
     references: int
     quotes_checked: int = 0
     quotes_confirmed: int = 0
+
+
+@dataclass(frozen=True)
+class SourceReview:
+    """Итог пересмотра одного источника по хешу (PFA-2.2).
+
+    Attributes:
+        source_id: Идентификатор источника (`S-NNN`).
+        file: Путь к файлу относительно `sources/` (или пусто).
+        recorded: `sha256` из манифеста.
+        actual: Текущий `sha256` файла (пусто, если файла нет).
+        changed: Файл изменился после записи — основание устарело.
+    """
+
+    source_id: str
+    file: str
+    recorded: str
+    actual: str
+    changed: bool
+
+    @property
+    def status(self) -> str:
+        """Человекочитаемый статус: «изменился» или «не изменился»."""
+        return "изменился" if self.changed else "не изменился"
 
 
 def _parse_manifest(manifest: Path) -> tuple[list[tuple[int, dict[str, Any]]], list[str]]:
@@ -323,6 +349,52 @@ def _unread_warnings(effective: dict[str, dict[str, Any]]) -> list[str]:
             note = str(entry.get("note") or "").strip() or "причина не указана"
             warnings.append(f"{sid}: не прочитано — {note}")
     return warnings
+
+
+def review_run_sources(run_dir: Path) -> list[SourceReview]:
+    """Сверить записанный `sha256` источников с текущими файлами (PFA-2.2).
+
+    Пересмотр не перезапускает модель: это сравнение хешей. Изменённый
+    файл — основание устарело, сигнал человеку (вывод сам не обновляется).
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Результаты по источникам в порядке `source_id` (пусто, если папки
+        `sources/` нет).
+    """
+    sources = sources_dir(run_dir)
+    if not sources.is_dir():
+        return []
+    manifest = sources / MANIFEST_NAME
+    if not manifest.is_file():
+        return []
+    entries, _parse_problems = _parse_manifest(manifest)
+    problems: list[str] = []
+    effective = _effective_entries(entries, problems)
+    reviews: list[SourceReview] = []
+    for sid in sorted(effective):
+        entry = effective[sid]
+        file_field = str(entry.get("file") or "")
+        recorded = str(entry.get("sha256") or "")
+        target = sources / file_field if file_field else None
+        actual = (
+            sha256_bytes(target.read_bytes())
+            if target is not None and target.is_file()
+            else ""
+        )
+        changed = bool(recorded) and actual.lower() != recorded.lower()
+        reviews.append(
+            SourceReview(
+                source_id=sid,
+                file=file_field,
+                recorded=recorded,
+                actual=actual,
+                changed=changed,
+            )
+        )
+    return reviews
 
 
 def check_run_sources(run_dir: Path) -> SourcesCheckResult:

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from check_sources import main
 from idea_to_spec.source_manifest import sha256_bytes
-from idea_to_spec.sources_check import check_run_sources
+from idea_to_spec.sources_check import check_run_sources, review_run_sources
 
 
 def _entry(
@@ -235,3 +235,49 @@ def test_cli_json_envelope(tmp_path: Path) -> None:
     assert payload["ok"] is True
     assert payload["details"]["sources"] == 1
     assert payload["details"]["skipped"] is False
+
+
+def test_review_unchanged_source_is_clean(tmp_path: Path) -> None:
+    """`--review`: неизменённый файл — «не изменился», код 0."""
+    run = _clean_run(tmp_path)
+    reviews = review_run_sources(run)
+    assert len(reviews) == 1
+    assert reviews[0].source_id == "S-001"
+    assert reviews[0].changed is False
+    assert reviews[0].status == "не изменился"
+    assert main([str(run), "--review"]) == 0
+
+
+def test_review_changed_source_is_stale(tmp_path: Path) -> None:
+    """`--review`: изменённый файл — «изменился», код 1."""
+    run = _clean_run(tmp_path)
+    (run / "sources" / "raw" / "S-001.md").write_bytes(b"changed body")
+    reviews = review_run_sources(run)
+    assert reviews[0].changed is True
+    assert reviews[0].status == "изменился"
+    assert main([str(run), "--review"]) == 1
+
+
+def test_review_json_reports_stale_items(tmp_path: Path) -> None:
+    """`--review --json`: ok=false и item с source_id/file/status."""
+    run = _clean_run(tmp_path)
+    (run / "sources" / "raw" / "S-001.md").write_bytes(b"changed")
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        code = main([str(run), "--review", "--json"])
+    payload = json.loads(buffer.getvalue().strip().splitlines()[-1])
+    assert code == 1
+    assert payload["ok"] is False
+    assert payload["details"]["stale"] == 1
+    item = payload["details"]["items"][0]
+    assert item["source_id"] == "S-001"
+    assert item["file"] == "raw/S-001.md"
+    assert item["status"] == "изменился"
+
+
+def test_review_without_sources_is_clean(tmp_path: Path) -> None:
+    """`--review` без `sources/` — пересматривать нечего, код 0."""
+    run = tmp_path / "old"
+    run.mkdir()
+    assert review_run_sources(run) == []
+    assert main([str(run), "--review"]) == 0
