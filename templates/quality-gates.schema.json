@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/maxbogus/idea-to-spec-framework/quality-gates.schema.json",
+  "title": "Quality gates policy (quality-gates.json)",
+  "description": "Обязательные гейты качества прогона (ATOM-5.4): mandatory-гейт со статусом na считается провалом.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "gates"],
+  "properties": {
+    "version": { "const": 1 },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["artifact-present", "metric", "limit"] },
+          "mandatory": { "type": "boolean" },
+          "description": { "type": "string" },
+          "path": { "type": "string", "minLength": 1 },
+          "metric": { "type": "string", "minLength": 1 },
+          "max": { "type": "number" },
+          "unit": { "type": "string" }
+        }
+      }
+    }
+  }
+}
