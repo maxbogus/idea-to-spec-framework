@@ -87,7 +87,7 @@ def test_check_sources_flags_added_negation(tmp_path: Path) -> None:
     source_file = tmp_path / "src.md"
     source_file.write_text(POSITIVE, encoding="utf-8")
     record_file(run, source_file, retrieved="2026-12-31")
-    (run / "brief.md").write_text(f"Основание: «{NEGATIVE}» (S-001).\n", encoding="utf-8")
+    (run / "brief.md").write_text(f"Бриф: выручка компании. Основание: «{NEGATIVE}» (S-001).\n", encoding="utf-8")
 
     result = check_run_sources(run)
     assert any("отрицание" in problem for problem in result.problems)

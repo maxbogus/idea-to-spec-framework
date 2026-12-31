@@ -279,6 +279,66 @@ def _orphans(sources: Path, effective: dict[str, dict[str, Any]]) -> list[str]:
             warnings.append(f"пропущен {rel}: нет записи в манифесте")
     return warnings
 
+#: Отчёты и журналы не считаются «доменными артефактами»: там цитаты и вывод.
+_NON_TASK_ARTIFACTS: frozenset[str] = frozenset(
+    {"validation-report.md", "hallucination-log.md", "run-report.md"}
+)
+
+#: Слово доменного термина: кириллица/латиница, не короче 4 букв.
+_TERM_RE = re.compile(r"[a-zа-яё]{4,}")
+
+#: Цитаты в «ёлочках» и прямых кавычках — в термины задачи не входят.
+_QUOTED_SPAN_RE = re.compile(r'«[^»]*»|"[^"]*"')
+
+#: Служебные слова: не термины (иначе любая статья «совпадает»).
+_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "который", "которая", "которое", "которые", "которых", "которым",
+        "будет", "будут", "может", "можно", "должен", "должна", "должно",
+        "должны", "также", "только", "через", "после", "перед", "между",
+        "чтобы", "потому", "поэтому", "когда", "если", "либо", "этого",
+        "этом", "этой", "этих", "этот", "эта", "это", "эти", "всех",
+        "всем", "есть", "быть", "было", "были", "был", "она", "они",
+        "оно", "его", "ее", "её", "их", "нам", "нас", "вас", "вам",
+        "себя", "свой", "свои", "своих", "вот", "уже", "ещё", "еще",
+        "нет", "даже", "тоже", "того", "тому", "тех", "тем", "this",
+        "that", "with", "from", "have", "has", "been", "will", "would",
+        "should", "could", "their", "there", "where", "which", "while",
+        "about", "into", "then", "them", "they", "your", "more", "most",
+        "some", "such", "only", "also", "when", "what", "were", "are",
+        "for", "and", "the", "not", "but", "all", "can", "its", "our",
+        "out", "any", "use", "used", "using", "than",
+    }
+)
+
+
+def _terms(text: str) -> set[str]:
+    """Доменные термины текста: слова из ≥4 букв без служебных."""
+    return {w for w in _TERM_RE.findall(text.casefold()) if w not in _STOPWORDS}
+
+
+def _domain_terms(run_dir: Path) -> set[str]:
+    """Доменные термины задачи из артефактов прогона (PFA-2.4).
+
+    Цитаты в «ёлочках»/кавычках и отчёты не учитываются: иначе слова самой
+    цитаты делали бы любой посторонний источник «релевантным».
+    """
+    terms: set[str] = set()
+    for path in sorted(run_dir.glob("*.md")):
+        if path.name in _NON_TASK_ARTIFACTS:
+            continue
+        text = _QUOTED_SPAN_RE.sub(" ", path.read_text(encoding="utf-8"))
+        terms |= _terms(text)
+    return terms
+
+
+def _is_relevant(source_text: str, domain_terms: set[str]) -> bool:
+    """Пересекаются ли термины источника с доменными терминами задачи."""
+    if not domain_terms:
+        return False
+    return bool(_terms(source_text) & domain_terms)
+
+
 
 def _quote_checks(
     run_dir: Path,
@@ -301,6 +361,7 @@ def _quote_checks(
     problems: list[str] = []
     checked = 0
     confirmed = 0
+    domain_terms = _domain_terms(run_dir)
     for path in sorted(run_dir.glob("*.md")):
         text = path.read_text(encoding="utf-8")
         for match in QUOTED_CITATION_RE.finditer(text):
@@ -314,7 +375,12 @@ def _quote_checks(
             target = sources / file_field
             if not file_field or not target.is_file():
                 continue
-            source_text = target.read_text(encoding="utf-8")
+            try:
+                full_text = target.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError) as exc:
+                problems.append(f"{source_id}: файл источника не читается как текст ({exc})")
+                continue
+            source_text = full_text
             anchor = source_id
             if para is not None:
                 anchor = f"{source_id}#p{para}"
@@ -323,6 +389,12 @@ def _quote_checks(
                     problems.append(f"{anchor}: абзац не найден в источнике ({path.name})")
                     continue
                 source_text = anchored
+            if not _is_relevant(full_text, domain_terms):
+                problems.append(
+                    f"{anchor}: источник не относится к задаче — нет общих доменных "
+                    f"терминов ({path.name})"
+                )
+                continue
             checked += 1
             result = check_quote(quote, source_text)
             if result.confirmed:

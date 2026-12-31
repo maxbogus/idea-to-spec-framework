@@ -59,7 +59,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates record-source check-sources check-sources-runs quality-gates review-sources sources-index bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-method-roles check-eval-report check-run backfill-gates record-source check-sources check-sources-runs quality-gates review-sources sources-index bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -156,6 +156,9 @@ check-schemas: ## Проверить машинно-читаемые схемы 
 
 check-prompt-hash: ## Проверить реестр хешей промптов ролей (prompts/prompt-hashes.json)
 	@uv run python scripts/prompt_hash.py --check
+
+check-method-roles: ## Правило «роль получает только свои методы» (handout-index ↔ промпты)
+	@$(PYTHON) $(SCRIPTS)/check_method_roles.py
 
 check-artifact-contract: ## Проверить контракт артефактов: колонки шаблонов ↔ ответы ролей
 	@uv run python scripts/check_artifact_contract.py

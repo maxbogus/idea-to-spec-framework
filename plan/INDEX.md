@@ -16,7 +16,7 @@
 |---|---|---:|---|---|
 | **E2E-GATES** | гейт-вердикты: производитель, контракт, честный бэкфилл | 28 | 0.1 `done`, 8 `ready` | [e2e-gates/README.md](e2e-gates/README.md) |
 | **L3** | оркестратор-исполнитель: путь, который проходит с реальной моделью | 11 | 5 `ready` | [e2e-gates/README.md](e2e-gates/README.md) |
-| **PFA** | перенос подходов `product_factory`: источники, числа, провенанс | 36 | PFA-0.1–0.5, 1.1–1.4, 2.1–2.3 `done`, 1 `ready` | [pf-adoption/README.md](pf-adoption/README.md) |
+| **PFA** | перенос подходов `product_factory`: источники, числа, провенанс | 36 | PFA-0.1–0.5, 1.1–1.4, 2.1–2.4 `done`, 0 `ready` | [pf-adoption/README.md](pf-adoption/README.md) |
 | **MCP** | MCP-эндпоинт ITSF: один трекер спецификаций (перенесён в проект `taskhub`) | 13 | M-0.1–0.2 `done`; M-0.3…0.7 — в проекте `taskhub` | [mcp-integration/README.md](mcp-integration/README.md) |
 | **REL** | публикуемость: честные зависимости, sdist, метаданные, релиз 0.4.0 | 9 | 5 `ready` | [public-release/README.md](public-release/README.md) |
 | **TRUST** | покрытие полей ответа ролей: 19/66 → 28/66 и порог | 10 | 5 `ready` | [trust/README.md](trust/README.md) |

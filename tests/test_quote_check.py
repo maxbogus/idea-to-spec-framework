@@ -117,7 +117,10 @@ def _run(tmp_path: Path, artifact: str) -> Path:
     (run / "sources" / "manifest.jsonl").write_text(
         json.dumps(entry, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    (run / "brief.md").write_text(artifact, encoding="utf-8")
+    (run / "brief.md").write_text(
+        "Бриф: приложение заметок, выручка компании растёт. " + artifact,
+        encoding="utf-8",
+    )
     return run
 
 

@@ -93,6 +93,12 @@ for f in methods/*.md; do
   fi
 done
 
+# 6a. Правило «роль получает только свои методы» (PFA-2.4): метод в промпте
+# роли должен быть назначен ей в handout-index.md; чужой метод — дефект.
+if ! uv run python scripts/check_method_roles.py; then
+  fail=1
+fi
+
 # 7. Every artifact template has an owner-role in handout-index.md.
 for f in templates/*.md; do
   b="$(basename "$f" .md)"

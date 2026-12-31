@@ -3,6 +3,10 @@
 > Единый источник правды: какая роль какой метод и скил применяет, какой
 > артефакт создаёт и на каком гейте проверяется. Если роль, метод, скил и
 > артефакт расходятся — правим здесь, а не в пяти файлах по отдельности.
+>
+> **Роль получает только свои методы.** Метод (`methods/*.md`) применяется
+> только ролями, у которых он указан в столбце «Методы (навыки)»; подстановка
+> чужого метода — дефект (ловит `make check-method-roles` / `make check-sync`).
 
 ## Три слоя знаний
 
@@ -18,7 +22,7 @@
 |---|---|---|---|---|---|
 | Оркестратор | `prompts/orchestrator.md` | все (диспетчер) | все (диспетчер) | `brief.md`, `open-questions.md` (реестр: сборщик сводит `open_questions` ролей — Product Manager, Business Analyst, System Analyst — в один список; тема выводится из текста вопроса), `run-report.md` (итоговый отчёт, в т.ч. «Метрики прогона»), `sources/README.md` (контракт папки источников, эталон — `templates/sources-readme.md`) | — |
 | Product Manager | `prompts/roles/product-manager.md` | `variants.md`, `strategy-and-verification.md`, `decision-keeper.md` | `collect-sources.md`, `analyze-data.md` | `business-requirements.md` (ценность, варианты, OST, приоритизация, PMF, GTM), `sources/manifest.jsonl` + `sources/raw/` (источники и их происхождение) | BA-gate |
-| Business Analyst | `prompts/roles/business-analyst.md` | `fact-hypothesis-forecast.md` | `mock-respondents.md`, `collect-sources.md` | `personas.md`, `jtbd.md`, `business-requirements.md` (scope по MoSCoW, конкурентный анализ, privacy impact), `sources/manifest.jsonl` + `sources/raw/` (источники и их происхождение) | BA-gate |
+| Business Analyst | `prompts/roles/business-analyst.md` | `fact-hypothesis-forecast.md`, `variants.md` | `mock-respondents.md`, `collect-sources.md` | `personas.md`, `jtbd.md`, `business-requirements.md` (scope по MoSCoW, конкурентный анализ, privacy impact), `sources/manifest.jsonl` + `sources/raw/` (источники и их происхождение) | BA-gate |
 | System Analyst | `prompts/roles/system-analyst.md` | `fact-hypothesis-forecast.md` | `detect-contradictions.md`, `analyze-data.md`, `quantify-nfr.md`, `define-acceptance.md`, `diagram-generation.md` | `use-cases.md`, `functional-requirements.md` (BDD-AC, compliance, threat model), `nonfunctional-requirements.md`, `data-mapping.md` (field-level маппинг источник → приёмник), `spec.md`, `diagrams/use-case.mmd`, `sequence.mmd`, `er.mmd`, `dfd-context.mmd`, `dfd-level1.mmd`, `dfd-level2.mmd`, `dfd-level3.mmd` | SA-gate |
 | Architect | `prompts/roles/architect.md` | `decision-keeper.md` | `detect-contradictions.md`, `record-decision.md`, `diagram-generation.md` | ADR (с альтернативами) и интеграции в `spec.md`, `diagrams/c4-context.mmd`, `c4-container.mmd`, `activity.mmd` | Spec-gate |
 | Designer | `prompts/roles/designer.md` | — | `mock-respondents.md`, `diagram-generation.md` | `cjm.md`, `diagrams/cjm.mmd`, user flow / wireframe в `spec.md`, accessibility (WCAG), heuristic evaluation, design tokens | — |
