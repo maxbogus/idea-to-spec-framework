@@ -27,6 +27,9 @@
   только через `Переоткрывает: Q-n: причина`; `[HYPOTHESIS: Q-n]` при
   закрытом вопросе и ссылка на отсутствующий `Q-n` — дефекты. Старый
   формат без новых колонок проверяется по прежним правилам.
+- шапка провенанса (PFA-2.1) у нового прогона (`sources/` есть): без
+  неё — предупреждение (не фатал, stderr); старые прогоны без `sources/`
+  пропускаются.
 
 Запуск: `python3 scripts/check_run.py output/auto-002` или
 `make check-run RUN=auto-002`.
@@ -55,6 +58,7 @@ from idea_to_spec.gate_checklists import (  # noqa: E402
     validate_gate_payload,
 )
 from idea_to_spec.json_output import emit  # noqa: E402
+from idea_to_spec.provenance import has_provenance_header  # noqa: E402
 from itsf_taskhub import plan_problems  # noqa: E402
 
 #: Контракт артефактов: он объявляет, кто пишет артефакт (`producer`) и какой
@@ -2182,6 +2186,41 @@ def check_run(run_dir: Path) -> list[str]:
     return problems
 
 
+#: Отчёты, в которых должна быть шапка провенанса (PFA-2.1).
+PROVENANCE_REPORTS: tuple[str, ...] = ("run-report.md", "validation-report.md")
+
+
+def provenance_warnings(run_dir: Path) -> list[str]:
+    """Предупреждения о шапке провенанса отчётов прогона (PFA-2.1).
+
+    Новый прогон (`sources/` есть) обязан нести заполненную шапку
+    провенанса в `run-report.md` и `validation-report.md`: иначе вердикт
+    не воспроизвести. Старый прогон без `sources/` пропускается — его
+    провенанс не восстановить. Это предупреждение (не проблема): код
+    возврата `check_run` не меняется.
+
+    Args:
+        run_dir: Каталог прогона.
+
+    Returns:
+        Список предупреждений (пусто — всё в порядке или прогон старый).
+    """
+    if not (run_dir / "sources").is_dir():
+        return []
+    warnings: list[str] = []
+    for name in PROVENANCE_REPORTS:
+        text = _read(run_dir / name)
+        if not text.strip():
+            warnings.append(f"{name}: нет файла для шапки провенанса (PFA-2.1)")
+            continue
+        if not has_provenance_header(text):
+            warnings.append(
+                f"{name}: нет шапки провенанса (версия фреймворка, sha256 манифеста "
+                "источников, sha256 промптов) — PFA-2.1"
+            )
+    return warnings
+
+
 def main(argv: list[str]) -> int:
     """Точка входа CLI.
 
@@ -2199,15 +2238,24 @@ def main(argv: list[str]) -> int:
         return 2
     run_dir = Path(positional[0])
     problems = check_run(run_dir)
+    warnings = provenance_warnings(run_dir)
     if json_mode:
-        emit(ok=not problems, problems=problems, details={"run_dir": str(run_dir)})
+        emit(
+            ok=not problems,
+            problems=problems,
+            details={"run_dir": str(run_dir), "warnings": warnings},
+        )
         return 0 if not problems else 1
     if not problems:
         print(f"check-run: OK ({run_dir})")
+        for warning in warnings:
+            print(f"  ~ {warning}", file=sys.stderr)
         return 0
     print(f"check-run: FAILED ({run_dir}) — {len(problems)} проблем:")
     for problem in problems:
         print(f"  - {problem}")
+    for warning in warnings:
+        print(f"  ~ {warning}", file=sys.stderr)
     return 1
 
 
