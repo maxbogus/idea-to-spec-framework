@@ -260,8 +260,8 @@ def _mode_problems(case: dict[str, Any], output: str) -> list[str]:
 
 
 def test_eval_set_has_expected_size() -> None:
-    """Набор содержит 44 кейса: роли, гейты, дисциплина и диалоги."""
-    assert len(CASES) == 44, f"Ожидалось 44 кейса, получено {len(CASES)}"
+    """Набор содержит 45 кейсов: роли, гейты, дисциплина и диалоги."""
+    assert len(CASES) == 45, f"Ожидалось 45 кейсов, получено {len(CASES)}"
     by_scenario: dict[str, int] = {}
     for case in CASES:
         scenario = str(case["scenario"])
@@ -279,6 +279,7 @@ def test_eval_set_has_expected_size() -> None:
         "FC": 2,
         "CRIT": 2,
         "GATE": 3,
+        "SRC": 1,
     }
 
 

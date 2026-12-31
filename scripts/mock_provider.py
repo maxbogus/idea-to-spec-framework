@@ -1379,6 +1379,12 @@ def build_answer(merged: dict[str, Any]) -> str:
         return _critic_gap()
     if case_id.startswith("CRIT-"):
         return _requirements_critic()
+    if case_id.startswith("SRC-"):
+        return _ba(
+            [
+                "комиссия 299 ₽ — S-001 (требует проверки): внешний источник не подтверждён",
+            ]
+        )
     if case_id.startswith("FC-"):
         return _fact_check()
 

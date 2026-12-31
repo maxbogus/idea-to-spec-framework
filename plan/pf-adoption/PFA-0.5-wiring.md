@@ -43,3 +43,17 @@ acceptance_criteria:
 
 - Новых ролей нет: используется существующая Business analysis.
 - Тело скила остаётся ≤ 60 строк, детали — в `references/`.
+
+## Что сделано (2026-12-31)
+
+- [x] `skills/collect-sources`: обновлён `SKILL.md`, добавлен
+      `references/sources-contract.md`, запись реестра — `version: 1.2.0`,
+      `references`, `evals`.
+- [x] `subagents/fact-check.md`: дословность проверяет код, субагент не
+      повышает статус упавшему основанию.
+- [x] `prompts/gate-checklists.yaml` — пункт `BA-10`; `prompts/gate-checklists.md`
+      пересобран (`make gates-index`).
+- [x] `handout-index.md` связывает скил с артефактом и гейтом; в
+      `eval/cases/roles.jsonl` добавлен кейс `SRC-01`.
+- [x] `make check`, `make check-skills`, `make check-gates`, `make eval-mock` —
+      зелёные (`check-sync` починен подключением `quality_gates`).

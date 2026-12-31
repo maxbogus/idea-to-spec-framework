@@ -1,9 +1,9 @@
 """Разметка пунктов гейта: машинные (код) vs семантические (модель) — E2E-GATES-0.2.
 
-Зачем. Корень ложных провалов — конструкция, а не модель: 17 пунктов из 34
+Зачем. Корень ложных провалов — конструкция, а не модель: 17 пунктов из 35
 `check_run` уже проверяет структурой/кодом (`_check_j_persons`,
 `_check_nfr_measurability`, `_check_adr` и т.д.). Эти пункты нельзя отдавать
-модели — иначе вердикт выдумывается там, где код прав. Остальные 17 —
+модели — иначе вердикт выдумывается там, где код прав. Остальные 18 —
 семантические, их проверяет модель.
 
 Тест-сторож: число машинных и семантических пунктов совпадает с решением, и
@@ -15,7 +15,7 @@ from __future__ import annotations
 from idea_to_spec.gate_checklists import CHECKLISTS_MD, GateItem, load_gates
 from idea_to_spec.paths import REPO_ROOT
 
-#: Решение о разметке (E2E-GATES-0.2 + F047): 17 машинных пунктов из 34.
+#: Решение о разметке (E2E-GATES-0.2 + F047): 17 машинных пунктов из 35.
 MACHINE_IDS = {
     "BA-02",
     "BA-04",
@@ -43,13 +43,13 @@ def _items() -> list[GateItem]:
 
 
 def test_machine_and_semantic_counts() -> None:
-    """17 машинных, 17 семантических; разметка совпадает с решением."""
+    """17 машинных, 18 семантических; разметка совпадает с решением."""
     items = _items()
     machine = {item.id for item in items if item.machine}
-    assert len(items) == 34
+    assert len(items) == 35
     assert machine == MACHINE_IDS, f"расхождение разметки: {machine ^ MACHINE_IDS}"
     assert len(machine) == 17
-    assert len(items) - len(machine) == 17
+    assert len(items) - len(machine) == 18
 
 
 def test_representative_machine_and_semantic() -> None:

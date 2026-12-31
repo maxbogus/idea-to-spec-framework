@@ -59,7 +59,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates record-source check-sources check-sources-runs bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates record-source check-sources check-sources-runs quality-gates bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -217,6 +217,9 @@ check-sources-runs: ## Проверить источники всех прого
 		fi; \
 	done; \
 	if [ $$ok -eq 1 ]; then echo "check-sources: OK"; else echo "check-sources: FAILED" >&2; exit 1; fi
+
+quality-gates: ## Quality gates прогона (mandatory na = fail): make quality-gates RUN=auto-001
+	@$(PYTHON) $(SCRIPTS)/quality_gates.py "$(OUT_ROOT)/$(RUN)"
 
 bench-gate: ## Стенд замеров гейта (слой C): детерминированный прогон A–E + сверка снимка
 	@uv run python scripts/bench_gate.py --mock --check

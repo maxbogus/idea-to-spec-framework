@@ -30,7 +30,7 @@
       "sdd-001"
     ],
     "feeds": {
-      "A": {"gates": 30, "contract_ok": 10, "first_attempt": 10, "false_failures": 0},
+      "A": {"gates": 30, "contract_ok": 10, "first_attempt": 10, "false_failures": 10},
       "B": {"gates": 30, "contract_ok": 30, "first_attempt": 30, "false_failures": 10},
       "C": {"gates": 30, "contract_ok": 30, "first_attempt": 30, "false_failures": 20},
       "D": {"gates": 30, "contract_ok": 30, "first_attempt": 30, "false_failures": 20},

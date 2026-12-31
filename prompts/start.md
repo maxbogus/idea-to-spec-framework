@@ -161,6 +161,10 @@ RUN=<run-id> PROFILE=full`.
 неподтверждённые утверщения помечаются «допущение»
 (`methods/fact-hypothesis-forecast.md`).
 
+**Политика quality-gates** прогона (обязательные гейты качества, «na = fail») —
+`quality-gates.json` в каталоге прогона; формат —
+`templates/quality-gates.schema.json`, проверка — `make quality-gates RUN=<run-id>`.
+
 ## Шаг 3. Конвейер
 
 <!-- pipeline:start -->

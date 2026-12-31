@@ -6,6 +6,32 @@
 > а не место разработки фреймворка. Все измерения — на локальной модели
 > `qwen3:8b` через Ollama (RTX 5060, 8 ГБ).
 
+## PFA-0.5 (2026-12-31): обвязка — скил, гейт, handout-index, eval-кейс
+
+**Закрыт PFA-0.5: проверка источников связана со скилом, гейтом и eval.**
+
+- `skills/collect-sources/SKILL.md` — шаги «сохранить в папку → записать в
+  манифест → сослаться `S-001#p3`»; контракт — `references/sources-contract.md`;
+- `skills/registry.yaml` — `version: 1.2.0`, `references`, `evals`
+  (`SRC-01-sources-cited-with-status`); `skills/INDEX.md` пересобран;
+- `subagents/fact-check.md` — дословность проверяет код, субагент не повышает
+  статус упавшему основанию;
+- `prompts/gate-checklists.yaml` — пункт `BA-10` (внешние источники со ссылками
+  `S-*` и статусом «требует проверки»), `prompts/gate-checklists.md` пересобран;
+- `eval/cases/roles.jsonl` — 45-й кейс `SRC-01`, mock и `test_eval_contract`
+  обновлены; эталонные прогоны — `BA-10` в §«Гейты» (точечно, без перезаписи
+  курируемых доказательств); golden `bench-gate.json` — осознанно;
+- `make check` снова зелёный: `check-sync` — подключены `scripts/quality_gates.py`
+  (`make quality-gates`) и `templates/quality-gates.schema.json` (ссылка в
+  `prompts/start.md`).
+
+**Проверки:** `pytest -m 'not slow and not taskhub'` — 1025 passed; `make lint-py`
+— чисто; `make eval-mock` — 45 passed; `make check` — exit 0; `check-sync`,
+`check-skills`, `check-gates`, `check-prompt-hash`, `check-artifact-contract`,
+`check-runs`, `check-dor-runs` — OK.
+
+**Дальше:** PFA-1.3 (разблокирован и закрыт) → PFA-1.4.
+
 ## PFA-1.3 (2026-12-31): виды отказа, владелец исправления, единый словарь статусов
 
 **Закрыт PFA-1.3: у отказа есть имя и владелец, словарь статусов один.**
