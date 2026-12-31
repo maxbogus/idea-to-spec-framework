@@ -106,7 +106,7 @@ def _gate_transport(options: dict[str, Any]) -> pipeline.CallModel:
 
     def call(prompt: str) -> str:
         _payload, reply = client.call_json(prompt, options, name="run-gate")
-        return reply.text
+        return str(reply.text)
 
     return call
 

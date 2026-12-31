@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 from idea_to_spec.paths import REPO_ROOT
 
 DEFECTS = ("Противоречие порогов", "Слабый AC", "Додуманное число", "Пробел покрытия")
 
 
-def _module() -> object:
+def _module() -> Any:
     scripts = str(REPO_ROOT / "scripts")
     if scripts not in sys.path:
         sys.path.insert(0, scripts)

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from idea_to_spec.paths import EVAL_DIR, REPO_ROOT
 from idea_to_spec.sanitize import (
@@ -33,7 +34,7 @@ FIXTURE = EVAL_DIR / "fixtures" / "injection" / "example.md"
 ROLE_TURN_CONFIG = EVAL_DIR / "promptfooconfig.yaml"
 
 
-def _transform() -> object:
+def _transform() -> Any:
     """Загрузить `transform_vars` (как в `test_eval_prompt_rendering`)."""
     import sys
 
@@ -133,7 +134,7 @@ def test_sanitize_payload_is_noop_for_normal_payload() -> None:
 
 def test_sanitize_payload_limits_depth() -> None:
     """Глубокая вложенность обрезается и не роняет санитизацию."""
-    nested: dict = {}
+    nested: dict[str, Any] = {}
     node = nested
     for _ in range(30):
         node["child"] = {}

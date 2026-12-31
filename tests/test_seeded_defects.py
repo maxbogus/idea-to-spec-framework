@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from idea_to_spec.paths import REPO_ROOT
 
@@ -24,9 +25,9 @@ SEEDED = {
 }
 
 
-def _critic_cases() -> dict[str, dict]:
+def _critic_cases() -> dict[str, dict[str, Any]]:
     """Вернуть eval-кейсы критика по id (распакованный контракт)."""
-    cases: dict[str, dict] = {}
+    cases: dict[str, dict[str, Any]] = {}
     for line in CASES.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue

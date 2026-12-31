@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import threading
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -56,7 +57,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 @pytest.fixture()
-def fake_llamacpp(monkeypatch: pytest.MonkeyPatch) -> str:
+def fake_llamacpp(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """Поднять фейковый OpenAI-compat сервер и настроить окружение."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     port = server.server_address[1]
