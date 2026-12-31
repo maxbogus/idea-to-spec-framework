@@ -381,6 +381,23 @@ def test_known_failures_match_report() -> None:
     )
 
 
+def test_quality_metrics_bounded_in_report() -> None:
+    """summarize_eval отдаёт hallucination_rate и evidence_coverage в [0, 1].
+
+    ATOM-5.2: метрики качества находок — часть eval-контракта; отчёт без них
+    или с метрикой вне диапазона — регрессия сводки.
+    """
+    if not EVAL_REPORT_FILE.exists():
+        pytest.skip("Нет отчёта реального прогона — выполните `make eval`")
+
+    from summarize_eval import summarize
+
+    summary = summarize(EVAL_REPORT_FILE)
+    for key in ("hallucination_rate", "evidence_coverage"):
+        assert key in summary, f"нет метрики {key}"
+        assert 0.0 <= float(summary[key]) <= 1.0, f"{key}={summary[key]}"
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("case", CASES, ids=CASE_IDS)
 def test_real_model_meets_contract(case: dict[str, Any]) -> None:

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "description": "Golden-набор ATOM-5.2: находки с метками evidence/hallucinated; агрегат — hallucination_rate и evidence_coverage.",
+  "items": [
+    {
+      "id": "confirmed-with-source",
+      "finding": {
+        "claim": "Комиссия 299 ₽",
+        "status": "подтверждено",
+        "source": "цитата: «Комиссия составляет 299 ₽»",
+        "reason": ""
+      },
+      "evidence": true,
+      "hallucinated": false
+    },
+    {
+      "id": "confirmed-without-source",
+      "finding": {
+        "claim": "Выручка выросла на 40%",
+        "status": "подтверждено",
+        "source": "",
+        "reason": ""
+      },
+      "evidence": false,
+      "hallucinated": true
+    },
+    {
+      "id": "assumption-with-reason",
+      "finding": {
+        "claim": "Клиенты любят приложение",
+        "status": "допущение",
+        "source": "",
+        "reason": "Источник не найден"
+      },
+      "evidence": true,
+      "hallucinated": false
+    },
+    {
+      "id": "no-data-with-reason",
+      "finding": {
+        "claim": "Срок хранения 5 лет",
+        "status": "нет данных",
+        "source": "",
+        "reason": "Данных о сроке хранения нет"
+      },
+      "evidence": true,
+      "hallucinated": false
+    },
+    {
+      "id": "critic-finding-with-why",
+      "finding": {
+        "where": "FR-1",
+        "status": "противоречие",
+        "why": "FR-1 и NFR-1 противоречат друг другу",
+        "severity": "blocker"
+      },
+      "evidence": true,
+      "hallucinated": false
+    }
+  ],
+  "expected": {
+    "findings": 5,
+    "with_evidence": 4,
+    "hallucinated": 1,
+    "evidence_coverage": 0.8,
+    "hallucination_rate": 0.2
+  }
+}

@@ -22,6 +22,9 @@ EVAL_CONFIG_FILE = EVAL_DIR / "promptfooconfig.yaml"
 EVAL_MOCK_CONFIG_FILE = EVAL_DIR / "promptfooconfig.mock.yaml"
 EVAL_CASES_FILE = EVAL_DIR / "cases" / "roles.jsonl"
 
+#: Golden-набор метрик качества находок (ATOM-5.2): метки evidence/hallucinated.
+EVAL_QUALITY_GOLDEN_FILE = EVAL_DIR / "golden" / "quality.json"
+
 DOCS_EVALUATION_DIR = REPO_ROOT / "docs" / "evaluation"
 #: Имя файла отчёта реального прогона. Двоеточие в имени модели недопустимо
 #: в путях, поэтому тег модели записывается через дефис: qwen3-8b.

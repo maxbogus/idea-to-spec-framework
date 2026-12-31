@@ -687,3 +687,17 @@ uv run python scripts/summarize_eval.py docs/evaluation/eval-qwen3-8b.json \
 ```
 
 `--json` отдаёт `details.baseline_diff` рядом с метриками (`summarize(..., baseline_path=...)`).
+
+## Метрики качества находок: hallucination_rate и evidence_coverage
+
+`scripts/idea_to_spec/eval_quality.py` (ATOM-5.2) считает по находкам из массивов
+`findings` в JSON-ответах fact-check / critic:
+
+- `hallucination_rate` — доля находок «подтверждено»/`confirmed` без `source`
+  (выдуманное подтверждение);
+- `evidence_coverage` — доля находок с непустым основанием (`source` / `reason` /
+  `why` / `evidence`).
+
+Обе метрики — в `summarize_eval` (сводка и `--json`), счётчики — в `finding_quality`.
+Golden-набор с метками evidence/hallucinated — `eval/golden/quality.json`,
+тесты — `tests/test_eval_quality.py`.

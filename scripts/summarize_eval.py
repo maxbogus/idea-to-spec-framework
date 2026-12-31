@@ -23,6 +23,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from idea_to_spec.baseline import diff_against_baseline, load_baseline, save_baseline  # noqa: E402
+from idea_to_spec.eval_quality import extract_findings, quality_metrics  # noqa: E402
 from idea_to_spec.json_output import emit  # noqa: E402
 from idea_to_spec.metrics import (  # noqa: E402
     PSI_DRIFT_THRESHOLD,
@@ -180,6 +181,7 @@ def summarize(report_path: Path, baseline_path: Path | None = None) -> dict[str,
     item_tn = 0
     pr_scores: list[float] = []
     pr_labels: list[bool] = []
+    quality_findings: list[dict[str, Any]] = []
 
     for result in results:
         vars_block = result.get("vars") or {}
@@ -192,6 +194,7 @@ def summarize(report_path: Path, baseline_path: Path | None = None) -> dict[str,
             failures.append(case_id)
 
         output = _output_of(result)
+        quality_findings.extend(extract_findings(output))
         lower = output.lower()
         contract = _contract_of(vars_block)
 
@@ -225,6 +228,7 @@ def summarize(report_path: Path, baseline_path: Path | None = None) -> dict[str,
     prec = precision(item_tp, item_fp)
     rec = recall(item_tp, item_fn)
     case_pr_auc = pr_auc(pr_scores, pr_labels) if pr_scores else 0.0
+    quality = quality_metrics(quality_findings)
 
     summary: dict[str, Any] = {
         "report": str(report_path),
@@ -237,6 +241,9 @@ def summarize(report_path: Path, baseline_path: Path | None = None) -> dict[str,
         "f1": round(f1_score(prec, rec), 4),
         "item_counts": {"tp": item_tp, "fp": item_fp, "fn": item_fn, "tn": item_tn},
         "pr_auc": round(case_pr_auc, 4),
+        "hallucination_rate": quality["hallucination_rate"],
+        "evidence_coverage": quality["evidence_coverage"],
+        "finding_quality": quality,
         "by_scenario": {
             scenario: {
                 "total": by_scenario[scenario],
@@ -413,6 +420,8 @@ def render(summary: dict[str, Any]) -> str:
             f"  Попадание в контракт:    P={summary['precision']:.1%} "
             f"R={summary['recall']:.1%} F1={summary['f1']:.1%}",
             f"  PR-AUC (прокси по контракту): {summary['pr_auc']:.4f}",
+            f"  Hallucination rate:      {summary['hallucination_rate']:.1%}",
+            f"  Evidence coverage:       {summary['evidence_coverage']:.1%}",
             f"  Нарушений границ ролей:  {len(summary['boundary_violations'])} (цель: 0)",
             f"  Нарушений режима:        {len(summary['mode_violations'])} (цель: 0)",
         ]
