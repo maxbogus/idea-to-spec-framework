@@ -157,6 +157,12 @@ def build_request(
             "num_ctx": _param(config, "num_ctx", DEFAULT_NUM_CTX),
         },
     }
+    seed = _param(config, "seed", None)
+    if seed is not None:
+        # Явный seed (слой C): temperature 0 сам по себе не гарантирует
+        # одинаковый сэмплинг на всех бэкендах. Поле передаётся в options
+        # только когда оно есть в config — поведение без seed не меняется.
+        body["options"]["seed"] = seed
     if "think" in config:
         body["think"] = config["think"]
     # Структурный вывод Ollama. Выключен по умолчанию: включается только после

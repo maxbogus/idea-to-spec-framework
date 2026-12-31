@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "description": "Стенд замеров гейта (слой C): ручные числа A–E из плана и снимок детерминированного mock-отчёта. Детектор compare_to_reference ловит расхождение 'ручные числа ↔ воспроизводимый отчёт'.",
+  "manual_reference": {
+    "source": "plan/e2e-gates/README.md: замер qwen3:8b, 21 гейт (3 гейта × 7 эталонов), num_ctx=16384",
+    "gates_total": 21,
+    "notes": "Ручные числа: A/B/C/D/E по таблице подач. Прочерк (—) записан как null — число не измерялось. B «~9» → 9; D «16 из 31» → 16 (ложных провалов).",
+    "feeds": {
+      "A": {"contract_ok": 13, "first_attempt": null, "false_failures": 12},
+      "B": {"contract_ok": 20, "first_attempt": 10, "false_failures": 9},
+      "C": {"contract_ok": 20, "first_attempt": 14, "false_failures": 9},
+      "D": {"contract_ok": 21, "first_attempt": 18, "false_failures": 16},
+      "E": {"contract_ok": 0, "first_attempt": null, "false_failures": 0}
+    }
+  },
+  "mock_snapshot": {
+    "note": "Детерминированный стендовый транспорт (не модель): снимок проводки на 10 эталонных прогонах × 3 гейта = 30 гейтов. Обновлять осознанно: make bench-gate.",
+    "schema_version": 1,
+    "gates_total": 30,
+    "runs": [
+      "auto-001",
+      "auto-002",
+      "auto-003",
+      "auto-004",
+      "auto-005",
+      "auto-006",
+      "auto-007",
+      "chat-001",
+      "chat-002",
+      "sdd-001"
+    ],
+    "feeds": {
+      "A": {"gates": 30, "contract_ok": 10, "first_attempt": 10, "false_failures": 0},
+      "B": {"gates": 30, "contract_ok": 30, "first_attempt": 30, "false_failures": 10},
+      "C": {"gates": 30, "contract_ok": 30, "first_attempt": 30, "false_failures": 20},
+      "D": {"gates": 30, "contract_ok": 30, "first_attempt": 30, "false_failures": 20},
+      "E": {"gates": 30, "contract_ok": 0, "first_attempt": 0, "false_failures": 0}
+    }
+  }
+}

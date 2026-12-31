@@ -46,6 +46,18 @@ def test_eval_config_pins_num_ctx() -> None:
         assert int(config["num_ctx"]) >= MIN_CONTEXT
 
 
+def test_eval_config_pins_seed() -> None:
+    """У каждого провайдера eval-конфига задан явный seed (слой C).
+
+    Зачем. `temperature 0` сам по себе не гарантирует одинаковый сэмплинг на
+    разных бэкендах, поэтому замер воспроизводим только с зафиксированным
+    `seed`. Без него «ручные числа» не повторить.
+    """
+    for config in _provider_configs():
+        assert "seed" in config, "провайдер без seed: замер невоспроизводим"
+        assert isinstance(config["seed"], int), "seed должен быть целым числом"
+
+
 def test_providers_use_shared_client() -> None:
     """Оба exec-провайдера вызывают общий клиент, а не собирают запрос сами.
 

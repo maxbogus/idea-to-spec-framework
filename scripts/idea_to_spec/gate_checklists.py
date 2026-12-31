@@ -297,23 +297,26 @@ def check_markdown(root: Path | None = None) -> list[str]:
     return []
 
 
-def render_gate_input(name: str, root: Path | None = None) -> str:
+def render_gate_input(name: str, root: Path | None = None, semantic_only: bool = False) -> str:
     """Собрать вход отдельного вызова гейта.
 
     Args:
         name: Имя гейта (`BA-gate`).
         root: Корень репозитория.
+        semantic_only: Отдать только семантические пункты (подача E стенда):
+            машинные пункты проверяет код, модели они не нужны.
 
     Returns:
         Блок «ГЕЙТ / КУДА ВОЗВРАЩАТЬ / ЧЕКЛИСТ» — его получает модель.
     """
     spec = gate_spec(name, root)
+    items = [item for item in spec.items if not (semantic_only and item.machine)]
     lines = [
         f"ГЕЙТ: {spec.name}",
         "КУДА ВОЗВРАЩАТЬ: " + ", ".join(spec.return_to),
         "ЧЕКЛИСТ (id — пункт; «допустим na» — можно поставить na с причиной):",
     ]
-    for item in spec.items:
+    for item in items:
         suffix = " [допустим na]" if item.na_allowed else ""
         lines.append(f"- {item.id} — {item.text}{suffix}")
     return "\n".join(lines)
@@ -396,10 +399,128 @@ def load_gate_input_config(root: Path | None = None) -> GateInputConfig:
     )
 
 
+#: Подачи гейта A–E (слой C): версионируемый YAML. Подача C (значения по
+#: умолчанию) совпадает с `prompts/gate-input.yaml`.
+GATE_FEEDS_YAML = Path("prompts") / "gate-feeds.yaml"
+
+
+@dataclass(frozen=True)
+class FeedConfig:
+    """Одна подача гейта (вариант стенда A–E).
+
+    Attributes:
+        id: Идентификатор подачи (`A`…`E`).
+        label: Человекочитаемое имя.
+        file_separator: Разделять ли файлы строкой `=== ФАЙЛ: name ===`.
+        facts: Включать ли блок «ФАКТЫ О ПРОГОНЕ».
+        instruction: Включать ли блок «ИНСТРУКЦИЯ».
+        digest: Отдавать ли только таблицы (выжимка, подача D).
+        semantic_only: Отдавать ли модели только семантические пункты (подача E).
+    """
+
+    id: str
+    label: str
+    file_separator: bool = True
+    facts: bool = True
+    instruction: bool = True
+    digest: bool = False
+    semantic_only: bool = False
+
+
+def load_feed_configs(root: Path | None = None) -> dict[str, FeedConfig]:
+    """Прочитать подачи A–E из `prompts/gate-feeds.yaml`.
+
+    Args:
+        root: Корень репозитория.
+
+    Returns:
+        Словарь «id подачи → конфигурация» в порядке файла.
+
+    Raises:
+        FileNotFoundError: Нет файла подач.
+        ValueError: Структура нарушена (нет id, дубликаты).
+    """
+    base = root or REPO_ROOT
+    path = base / GATE_FEEDS_YAML
+    if not path.is_file():
+        raise FileNotFoundError(f"нет файла подач гейта: {path}")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("feeds"), list):
+        raise ValueError(f"{GATE_FEEDS_YAML.as_posix()}: ожидался объект с ключом feeds (список)")
+    feeds: dict[str, FeedConfig] = {}
+    for index, raw_feed in enumerate(cast(list[Any], data["feeds"])):
+        where = f"feeds[{index}]"
+        if not isinstance(raw_feed, dict):
+            raise ValueError(f"{where}: запись подачи должна быть объектом")
+        feed = cast(dict[str, Any], raw_feed)
+        feed_id = str(_require(feed, "id", where))
+        if feed_id in feeds:
+            raise ValueError(f"{where}: подача {feed_id!r} объявлена дважды")
+        feeds[feed_id] = FeedConfig(
+            id=feed_id,
+            label=str(feed.get("label") or feed_id),
+            file_separator=bool(feed.get("file_separator", True)),
+            facts=bool(feed.get("facts", True)),
+            instruction=bool(feed.get("instruction", True)),
+            digest=bool(feed.get("digest", False)),
+            semantic_only=bool(feed.get("semantic_only", False)),
+        )
+    return feeds
+
+
+def feed_config(feed_id: str, root: Path | None = None) -> FeedConfig:
+    """Вернуть подачу по идентификатору.
+
+    Args:
+        feed_id: Идентификатор подачи (`A`…`E`).
+        root: Корень репозитория.
+
+    Returns:
+        Конфигурация подачи.
+
+    Raises:
+        ValueError: Подача не объявлена.
+    """
+    feeds = load_feed_configs(root)
+    config = feeds.get(feed_id)
+    if config is None:
+        known = ", ".join(feeds)
+        raise ValueError(f"неизвестная подача гейта {feed_id!r}; объявлены: {known}")
+    return config
+
+
+def _digest_artifact(content: str) -> str:
+    """Оставить от артефакта только markdown-таблицы (выжимка, подача D).
+
+    Выжимка теряет прозу («Ограничения», «Открытые вопросы», MoSCoW-скоуп),
+    поэтому в бою не используется — но стенд обязан её воспроизводить, чтобы
+    замер подтверждал отказ от неё, а не ссылался на старую цифру.
+
+    Args:
+        content: Содержимое артефакта.
+
+    Returns:
+        Только таблицы (блоки строк, начинающихся с `|`), разделённые пустой
+        строкой; пустая строка, если таблиц нет.
+    """
+    blocks: list[list[str]] = []
+    current: list[str] = []
+    for line in content.splitlines():
+        if line.lstrip().startswith("|"):
+            current.append(line)
+        elif current:
+            blocks.append(current)
+            current = []
+    if current:
+        blocks.append(current)
+    return "\n\n".join("\n".join(block) for block in blocks)
+
+
 def render_gate_submission(
     name: str,
     artifacts: str | Mapping[str, str],
     root: Path | None = None,
+    feed: FeedConfig | None = None,
 ) -> str:
     """Собрать полную подачу гейта: гейт + чеклист + артефакты + факты + инструкция.
 
@@ -412,36 +533,57 @@ def render_gate_submission(
         name: Имя гейта (`BA-gate`).
         artifacts: Отображение «имя файла → содержимое» либо одна строка.
         root: Корень репозитория.
+        feed: Подача стенда (`A`…`E`). None — подача C из `gate-input.yaml`
+            (значения по умолчанию совпадают с прежним поведением).
 
     Returns:
         Текст подачи, который получает модель.
     """
     config = load_gate_input_config(root)
-    gate_block = render_gate_input(name, root)
+    semantic_only = feed.semantic_only if feed is not None else False
+    use_separator = feed.file_separator if feed is not None else True
+    use_digest = feed.digest if feed is not None else False
+    include_facts = feed.facts if feed is not None else True
+    include_instruction = feed.instruction if feed is not None else True
+
+    gate_block = render_gate_input(name, root, semantic_only=semantic_only)
+
+    def _prepare(content: str) -> str:
+        return _digest_artifact(content) if use_digest else content
+
     if isinstance(artifacts, Mapping):
+        if use_separator:
+            items = [
+                f"{config.file_separator.format(name=str(filename))}\n{_prepare(content)}"
+                for filename, content in artifacts.items()
+            ]
+        else:
+            # Подача A: склейка без заголовков — модель не видит, где какой файл.
+            items = [_prepare(content) for content in artifacts.values()]
+    elif use_separator:
         items = [
-            f"{config.file_separator.format(name=str(filename))}\n{content}"
-            for filename, content in artifacts.items()
+            f"{config.file_separator.format(name=config.single_artifact_name)}\n"
+            f"{_prepare(artifacts)}"
         ]
     else:
-        items = [
-            f"{config.file_separator.format(name=config.single_artifact_name)}\n{artifacts}"
-        ]
+        items = [_prepare(artifacts)]
     artifacts_block = "\n\n".join(items)
-    facts_block = "\n".join(
-        [f"{config.facts_title}:", *[f"- {line}" for line in config.facts_lines]]
-    )
-    instruction_block = "\n".join(
-        [f"{config.instruction_title}:", *[f"- {line}" for line in config.instruction_lines]]
-    )
-    return "\n\n".join(
-        [
-            gate_block,
-            f"{config.artifacts_title}:\n{artifacts_block}",
-            facts_block,
-            instruction_block,
-        ]
-    )
+
+    blocks = [gate_block, f"{config.artifacts_title}:\n{artifacts_block}"]
+    if include_facts:
+        blocks.append(
+            "\n".join([f"{config.facts_title}:", *[f"- {line}" for line in config.facts_lines]])
+        )
+    if include_instruction:
+        blocks.append(
+            "\n".join(
+                [
+                    f"{config.instruction_title}:",
+                    *[f"- {line}" for line in config.instruction_lines],
+                ]
+            )
+        )
+    return "\n\n".join(blocks)
 
 
 def validate_gate_payload(payload: Any, expected_gate: str = "") -> list[str]:

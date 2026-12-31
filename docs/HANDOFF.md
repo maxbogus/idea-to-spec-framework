@@ -6,6 +6,45 @@
 > а не место разработки фреймворка. Все измерения — на локальной модели
 > `qwen3:8b` через Ollama (RTX 5060, 8 ГБ).
 
+## Слой C (2026-12-31): стенд замеров гейта — воспроизводимый отчёт A–E
+
+**Закрыт блокер F055: ручные числа подачи гейта заменены воспроизводимым
+отчётом.** Подачи A–E объявлены в `prompts/gate-feeds.yaml` (версия 1),
+рендерятся `render_gate_submission(..., feed=...)` (подача C совпадает с
+боевой `gate-input.yaml`, остальные — варианты замера), а
+`scripts/idea_to_spec/bench_gate.py` гоняет гейты по прогонам × гейтам ×
+подачам и считает метрики подачи: `contract_ok`, `first_attempt`,
+`false_failures`.
+
+- **Два транспорта.** `mock_transport_factory` — детерминированный стендовый
+  ответ (не модель, проверяет проводку; `make bench-gate`),
+  `live_transport_factory` — реальная Ollama (`make bench-gate-live`).
+- **Детектор расхождений.** `compare_to_reference` ловит расхождение «ручные
+  числа ↔ воспроизводимый отчёт»; ручные числа A–E и снимок mock-отчёта лежат
+  в `eval/golden/bench-gate.json` (`make bench-gate` сверяет снимок,
+  `bench_gate.py --check-reference --report <live>` — с ручным эталоном).
+- **`seed: 0` в eval-конфиге** (`eval/promptfooconfig.yaml`, оба провайдера) —
+  `build_request` передаёт `seed` в `options` Ollama, только когда он задан.
+- **Числа стенда.** 10 эталонных прогонов × 3 гейта = 30 гейтов: подача A —
+  контракт 10/30, B/C/D — 30/30, E — 0/30 (без машинных пунктов контракт
+  `checks[]` не соблюсти). Mock-снимок — `eval/golden/bench-gate.json`
+  (`mock_snapshot`), ручной эталон qwen3:8b (21 гейт) — там же
+  (`manual_reference`).
+
+**Проверки:** `make bench-gate` — зелёный; `pytest -m 'not slow and not taskhub'`
+— **961 passed** (было 943, +18: 15 стенд + 3 seed); `make lint-py` — ruff +
+mypy чисто (попутно починены 9 предсуществующих ошибок mypy 2.4.1 в чужих
+файлах); `make eval-mock` — 44/44; `check-public`, `check-gates`,
+`check-artifact-contract`, `check-pipeline`, `check-schemas`, `check-ledger`,
+`check-cross-refs`, `check-prompt-hash`, `check-eval-report` — OK.
+
+**Открыто (не Слой C):** `make check` падает на `check-sync` — с коммита
+6a924ec не подключены `scripts/quality_gates.py` и
+`templates/quality-gates.schema.json` (к `Слою C` отношения не имеют).
+
+**Дальше:** E2E-GATES-0.2 опирается на воспроизводимый отчёт (не на ручные
+числа) — см. `plan/e2e-gates/README.md`.
+
 ## Инвентаризация (2026-12-01): идеи, реализация, дефекты
 
 **Синтез сессии: что задумано, что сделано, что сломано.** Полная карта

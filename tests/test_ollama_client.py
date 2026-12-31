@@ -83,6 +83,18 @@ def test_build_request_puts_history_before_prompt() -> None:
     assert body["messages"][-1]["content"] == "п"
 
 
+def test_build_request_exposes_seed_when_configured() -> None:
+    """seed из config попадает в options Ollama; без него поля нет (слой C).
+
+    Явный seed делает замер воспроизводимым, но добавлять его по умолчанию
+    нельзя: это меняет поведение всех вызовов. Поле передаётся только когда
+    оно есть в config провайдера.
+    """
+    assert "seed" not in build_request("п", _options())["options"]
+    body = build_request("п", _options(seed=0))
+    assert body["options"]["seed"] == 0
+
+
 def test_json_mode_is_opt_in() -> None:
     """Структурный вывод включается только явным флагом (A/B ещё не проведён)."""
     assert "format" not in build_request("п", _options())

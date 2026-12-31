@@ -1,0 +1,62 @@
+# Подачи гейта A–E стенда замеров (слой C) — версионируемый источник правды.
+#
+# Зачем отдельный файл. Замер подачи гейта (plan/e2e-gates/README.md) жил
+# только как текст: пять вариантов подачи, их настройки и числа существовали
+# ручными абзацами. Воспроизвести их было нечем (F055). Здесь настройки подач
+# объявлены машинно, чтобы стенд (`scripts/bench_gate.py`) рендерил их сам.
+#
+# Подача C — боевая: она совпадает с `prompts/gate-input.yaml` (разделитель
+# файлов, факты о прогоне, инструкция) и остаётся поведением по умолчанию.
+# Остальные — варианты замера:
+#   A — склейка файлов без заголовков;
+#   B — + разделитель `=== ФАЙЛ: name ===`;
+#   C — + факты о прогоне + инструкция (боевая);
+#   D — выжимка (только markdown-таблицы; опровергнута — теряет прозу);
+#   E — только семантические пункты чеклиста (нежизнеспособна — контракт
+#       требует все 34 пункта в checks[]).
+#
+# Поля подачи:
+#   file_separator — вставлять ли заголовок файла перед содержимым;
+#   facts          — блок «ФАКТЫ О ПРОГОНЕ»;
+#   instruction    — блок «ИНСТРУКЦИЯ»;
+#   digest         — отдавать только таблицы (выжимка);
+#   semantic_only  — модели отдаются только семантические пункты (machine=false).
+
+version: 1
+
+feeds:
+  - id: A
+    label: "склейка файлов без заголовков"
+    file_separator: false
+    facts: false
+    instruction: false
+    digest: false
+    semantic_only: false
+  - id: B
+    label: "+ разделитель === ФАЙЛ: name ==="
+    file_separator: true
+    facts: false
+    instruction: false
+    digest: false
+    semantic_only: false
+  - id: C
+    label: "+ факты о прогоне + инструкция (боевая подача)"
+    file_separator: true
+    facts: true
+    instruction: true
+    digest: false
+    semantic_only: false
+  - id: D
+    label: "выжимка (только таблицы)"
+    file_separator: true
+    facts: true
+    instruction: true
+    digest: true
+    semantic_only: false
+  - id: E
+    label: "только семантические пункты чеклиста"
+    file_separator: true
+    facts: true
+    instruction: true
+    digest: false
+    semantic_only: true

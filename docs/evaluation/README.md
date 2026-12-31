@@ -716,3 +716,34 @@ Golden-набор с метками evidence/hallucinated — `eval/golden/quali
 
 Golden-набор калибровки — `eval/golden/calibration.json` (confidence → скор,
 метка TP/FP; ожидаемые AUC/Gini/KS/порог), тесты — `tests/test_risk_metrics.py`.
+
+## Стенд замеров гейта (слой C)
+
+Замер подачи гейта (пять вариантов A–E) существовал ручными числами;
+воспроизвести их было нечем (F055). Теперь это машинный отчёт:
+
+- подачи A–E — `prompts/gate-feeds.yaml` (версия 1); рендер —
+  `render_gate_submission(..., feed=...)`. Подача C совпадает с боевой
+  `prompts/gate-input.yaml`, A — склейка без заголовков, B — разделитель,
+  D — выжимка (только таблицы), E — только семантические пункты;
+- `scripts/idea_to_spec/bench_gate.py` гоняет гейты (`run_gate`) по прогонам ×
+  гейтам × подачам; метрики подачи: `contract_ok` (контракт `checks[]`
+  соблюдён), `first_attempt` (валидный ответ с первой попытки),
+  `false_failures` (`detect_evidence_contradictions` + машинное «модель fail →
+  код pass»);
+- транспорты: `mock_transport_factory` (детерминированный стенд, проверяет
+  проводку — не модель) и `live_transport_factory` (Ollama);
+- golden — `eval/golden/bench-gate.json`: ручные числа A–E (`manual_reference`,
+  qwen3:8b, 21 гейт) и снимок mock-отчёта (`mock_snapshot`, 30 гейтов);
+- `compare_to_reference` — детектор расхождения «ручные числа ↔ воспроизводимый
+  отчёт».
+
+```bash
+make bench-gate        # детерминированный mock-прогон + сверка со снимком
+make bench-gate-live   # реальная модель -> docs/evaluation/bench-gate-<tag>.json
+python3 scripts/bench_gate.py --check-reference --report docs/evaluation/bench-gate-qwen3-8b.json
+```
+
+Тесты — `tests/test_bench_gate.py`. `seed: 0` закреплён в
+`eval/promptfooconfig.yaml` (оба провайдера) и доезжает до `options` Ollama
+(`build_request` передаёт его только когда он задан).

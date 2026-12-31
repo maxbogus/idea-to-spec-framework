@@ -89,6 +89,12 @@ def test_thinking_model_gets_think_false() -> None:
     assert "think: false" in config
 
 
+def test_generated_config_keeps_seed() -> None:
+    """Явный seed (слой C) переживает генерацию и виден в обоих провайдерах."""
+    config = _generated("qwen3:8b")
+    assert config.count("seed: 0") == 2, "seed должен быть у обоих провайдеров"
+
+
 def test_generated_config_keeps_provider_blocks() -> None:
     """Сгенерированный конфиг сохраняет блоки обоих провайдеров.
 

@@ -59,7 +59,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-eval-report check-run backfill-gates bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -197,6 +197,12 @@ check-run: ## Проверить согласованность прогона: 
 
 backfill-gates: ## Бэкфилл §«Гейты» в прогоны OUT_ROOT (E2E-GATES-0.8)
 	@$(PYTHON) $(SCRIPTS)/backfill_gates.py "$(OUT_ROOT)"
+
+bench-gate: ## Стенд замеров гейта (слой C): детерминированный прогон A–E + сверка снимка
+	@uv run python scripts/bench_gate.py --mock --check
+
+bench-gate-live: ## Стенд замеров гейта на реальной модели Ollama -> docs/evaluation/bench-gate-<tag>.json
+	@uv run python scripts/bench_gate.py --model $(OLLAMA_MODEL) --out docs/evaluation/bench-gate-$(OLLAMA_TAG).json
 
 check-policy: ## Проверить артефакты на PII/секреты (human-review, не fail)
 	@$(PYTHON) $(SCRIPTS)/check_artifact_policy.py "$(OUT_ROOT)/$(RUN)"
