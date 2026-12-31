@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from idea_to_spec.quantities import Quantity, compare_quantities, quantity_spans
+
 #: Минимальная длина цитаты (после нормализации): короче — не основание.
 #: Одна константа для проверки и тестов (PFA-1.2).
 MIN_QUOTE_CHARS = 20
@@ -64,10 +66,13 @@ class QuoteCheck:
     Attributes:
         status: `confirmed` | `not_found` | `too_short`.
         reason: Человекочитаемая причина.
+        kind: Вид отказа (`not_found`, `too_short`, `number_mismatch`) или
+            пусто при подтверждении.
     """
 
     status: QuoteStatus
     reason: str
+    kind: str = ""
 
     @property
     def confirmed(self) -> bool:
@@ -132,6 +137,61 @@ def paragraph_anchor(source_text: str, number: int) -> str | None:
     return None
 
 
+_MARKER = "\u0000"
+
+
+def _skeleton(text: str) -> tuple[str, list[Quantity]]:
+    """Заменить числа на маркеры; вернуть скелет текста и список чисел."""
+    quantities: list[Quantity] = []
+    parts: list[str] = []
+    last = 0
+    for start, end, quantity in quantity_spans(text):
+        parts.append(text[last:start])
+        parts.append(_MARKER)
+        quantities.append(quantity)
+        last = end
+    parts.append(text[last:])
+    return "".join(parts), quantities
+
+
+def _tolerant_number_match(needle: str, haystack: str) -> QuoteCheck | None:
+    """Подтвердить цитату, если различие только в числах (допуск/масштаб).
+
+    Сравниваются скелеты текста (числа → маркеры): совпадение скелета означает
+    «текст тот же, отличаются только числа». Для каждой пары чисел действуют
+    правила `quantities` (допуск, масштаб, единица).
+    """
+    quote_skeleton, quote_quantities = _skeleton(needle)
+    if not quote_quantities:
+        return None
+    source_skeleton, source_quantities = _skeleton(haystack)
+    failure: str | None = None
+    position = source_skeleton.find(quote_skeleton)
+    while position != -1:
+        end = position + len(quote_skeleton)
+        start_index = source_skeleton[:position].count(_MARKER)
+        span_count = source_skeleton[position:end].count(_MARKER)
+        candidates = source_quantities[start_index : start_index + span_count]
+        if len(candidates) == len(quote_quantities):
+            verdicts = [
+                compare_quantities(quote_q, source_q)
+                for quote_q, source_q in zip(quote_quantities, candidates, strict=True)
+            ]
+            if all(verdict.matched for verdict in verdicts):
+                return QuoteCheck(
+                    QUOTE_CONFIRMED,
+                    "цитата подтверждена: числа совпали с допуском",
+                )
+            for verdict in verdicts:
+                if not verdict.matched:
+                    failure = verdict.reason
+                    break
+        position = source_skeleton.find(quote_skeleton, position + 1)
+    if failure is not None:
+        return QuoteCheck(QUOTE_NOT_FOUND, failure, kind="number_mismatch")
+    return None
+
+
 def check_quote(
     quote: str,
     source_text: str,
@@ -139,6 +199,11 @@ def check_quote(
     min_chars: int = MIN_QUOTE_CHARS,
 ) -> QuoteCheck:
     """Проверить дословность цитаты в тексте источника после нормализации.
+
+    Сначала — точное вхождение после нормализации. Если не нашлось, но
+    различие только в числах — действуют правила `quantities` (допуск,
+    масштаб, единица); при совпадении цитата подтверждается, при
+    несовпадении — отказ `number_mismatch` с причиной.
 
     Args:
         quote: Цитата из артефакта.
@@ -153,10 +218,16 @@ def check_quote(
         return QuoteCheck(
             QUOTE_TOO_SHORT,
             f"цитата короче {min_chars} символов после нормализации ({len(needle)})",
+            kind="too_short",
         )
-    if needle in normalize_text(source_text):
+    haystack = normalize_text(source_text)
+    if needle in haystack:
         return QuoteCheck(QUOTE_CONFIRMED, "цитата найдена в источнике дословно")
+    tolerant = _tolerant_number_match(needle, haystack)
+    if tolerant is not None:
+        return tolerant
     return QuoteCheck(
         QUOTE_NOT_FOUND,
         "цитата не найдена в источнике дословно (пересказ не подтверждается)",
+        kind="not_found",
     )
