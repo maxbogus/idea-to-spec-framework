@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "description": "Golden-набор ATOM-5.3: находки с confidence (скор) и меткой TP/FP — калибровка порога, AUC/Gini/KS. Дизайн: порог с FPR=0 (confirmed) даёт F1 0.8, а max-F1 порог (suspected, 0.857) имеет FPR 0.25 — правило выбирает FPR=0.",
+  "items": [
+    { "id": "confirmed-tp-1", "confidence": "confirmed", "label": true },
+    { "id": "confirmed-tp-2", "confidence": "confirmed", "label": true },
+    { "id": "suspected-tp-1", "confidence": "suspected", "label": true },
+    { "id": "suspected-fp-1", "confidence": "suspected", "label": false },
+    { "id": "unknown-fp-1", "confidence": "unknown", "label": false },
+    { "id": "unknown-fp-2", "confidence": "unknown", "label": false },
+    { "id": "unknown-fp-3", "confidence": "unknown", "label": false }
+  ],
+  "expected": {
+    "positives": 3,
+    "negatives": 4,
+    "auc": 0.9583333333333334,
+    "gini": 0.9166666666666667,
+    "ks": 0.75,
+    "threshold": 1.0,
+    "threshold_metrics": {
+      "tp": 2.0,
+      "fp": 0.0,
+      "fn": 1.0,
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1": 0.8,
+      "fpr": 0.0
+    }
+  },
+  "risk_example": {
+    "pd": 0.8,
+    "severity": "major",
+    "ead": 1.0,
+    "effort": 2,
+    "expected_risk_score": 0.4,
+    "expected_rank": 0.2
+  }
+}

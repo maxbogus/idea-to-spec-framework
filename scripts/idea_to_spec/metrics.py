@@ -19,7 +19,13 @@ runtime-зависимость пакета остаётся `pyyaml`. Функ�
   порог `PSI_DRIFT_THRESHOLD = 0.25`;
 - vintage_roll_rate — регрессия между версиями промпта: прошло → упало;
 - required_sample_size / minimum_detectable_effect / cuped_adjustment —
-  планирование мощности A/B (`make eval-compare`).
+  планирование мощности A/B (`make eval-compare`);
+- auc / gini / ks — ранговые метрики: AUC (Манн–Уитни, связи 0.5),
+  Gini = 2·AUC − 1, KS = max |TPR − FPR|;
+- confidence_score / severity_lgd / expected_loss / risk_rank — риск-вес
+  находки PD×LGD×EAD и ранжирование riskScore/effort (ATOM-5.3);
+- calibrate_threshold — порог `score ≥ threshold`: max F1 при FPR == 0,
+  иначе просто max F1 (ATOM-5.3).
 """
 
 from __future__ import annotations
@@ -329,3 +335,232 @@ def cuped_adjustment(
         "correlation": correlation,
         "variance_reduction": variance_reduction,
     }
+
+
+def _ascending_ranks(scores: Sequence[float]) -> list[float]:
+    """Ранги score по возрастанию, средний ранг при связях (1-based).
+
+    Args:
+        scores: Оценки.
+
+    Returns:
+        Список рангов той же длины.
+    """
+    order = sorted(range(len(scores)), key=lambda index: scores[index])
+    ranks = [0.0] * len(scores)
+    index = 0
+    while index < len(order):
+        end = index
+        while end + 1 < len(order) and scores[order[end + 1]] == scores[order[index]]:
+            end += 1
+        average = (index + end) / 2 + 1
+        for position in range(index, end + 1):
+            ranks[order[position]] = average
+        index = end + 1
+    return ranks
+
+
+def auc(scores: Sequence[float], labels: Sequence[bool]) -> float:
+    """AUC (ROC) по статистике Манн–Уитни; связи score дают вклад 0.5.
+
+    Args:
+        scores: Оценки (чем больше — тем выше шанс положительного класса).
+        labels: Истинные метки того же размера.
+
+    Returns:
+        AUC в [0, 1]; вырожденный вход (нет позитивов или негативов) → 0.5.
+
+    Raises:
+        ValueError: Если длины не совпадают или списки пусты.
+    """
+    if len(scores) != len(labels):
+        raise ValueError("scores и labels разной длины")
+    if not scores:
+        raise ValueError("пустой вход")
+    positives = sum(1 for label in labels if label)
+    negatives = len(labels) - positives
+    if positives == 0 or negatives == 0:
+        return 0.5
+    ranks = _ascending_ranks(scores)
+    rank_sum = sum(rank for rank, label in zip(ranks, labels, strict=True) if label)
+    u_stat = rank_sum - positives * (positives + 1) / 2
+    return u_stat / (positives * negatives)
+
+
+def gini(auc_value: float) -> float:
+    """Gini = 2·AUC − 1 (переводит AUC в шкалу [−1, 1]).
+
+    Args:
+        auc_value: Значение AUC.
+
+    Returns:
+        Gini = 2·AUC − 1.
+    """
+    return 2 * auc_value - 1
+
+
+def ks(scores: Sequence[float], labels: Sequence[bool]) -> float:
+    """KS (Колмогоров–Смирнов): max |TPR − FPR| по порогам.
+
+    Args:
+        scores: Оценки.
+        labels: Истинные метки того же размера.
+
+    Returns:
+        KS в [0, 1]; вырожденный вход → 0.0.
+
+    Raises:
+        ValueError: Если длины не совпадают или списки пусты.
+    """
+    if len(scores) != len(labels):
+        raise ValueError("scores и labels разной длины")
+    if not scores:
+        raise ValueError("пустой вход")
+    positives = sum(1 for label in labels if label)
+    negatives = len(labels) - positives
+    if positives == 0 or negatives == 0:
+        return 0.0
+    best = 0.0
+    for threshold in sorted(set(scores), reverse=True):
+        tp = sum(1 for s, label in zip(scores, labels, strict=True) if label and s >= threshold)
+        fp = sum(1 for s, label in zip(scores, labels, strict=True) if not label and s >= threshold)
+        best = max(best, abs(tp / positives - fp / negatives))
+    return best
+
+
+#: Вес уверенности находки: confirmed — проверено, suspected — подозрение.
+CONFIDENCE_SCORES: dict[str, float] = {"confirmed": 1.0, "suspected": 0.5, "unknown": 0.0}
+
+#: LGD (loss given default) по severity находки критика (blocker|major|minor).
+SEVERITY_LGD: dict[str, float] = {"blocker": 1.0, "major": 0.5, "minor": 0.25}
+
+
+def confidence_score(confidence: str) -> float:
+    """Непрерывный скор находки из поля ``confidence`` (трюк atom).
+
+    Args:
+        confidence: ``confirmed`` | ``suspected`` | ``unknown`` (регистр не важен).
+
+    Returns:
+        confirmed → 1.0, suspected → 0.5, иначе 0.0.
+    """
+    return CONFIDENCE_SCORES.get(confidence.strip().lower(), 0.0)
+
+
+def severity_lgd(severity: str) -> float:
+    """LGD находки по severity: blocker → 1.0, major → 0.5, minor → 0.25.
+
+    Args:
+        severity: ``blocker`` | ``major`` | ``minor`` (регистр не важен).
+
+    Returns:
+        Вес потерь в (0, 1]; неизвестная severity → 0.0.
+    """
+    return SEVERITY_LGD.get(severity.strip().lower(), 0.0)
+
+
+def expected_loss(pd: float, lgd: float, ead: float) -> float:
+    """EL = PD × LGD × EAD — риск-вес находки (порт credit-risk таксономии atom).
+
+    Args:
+        pd: Probability of default (0..1) — напр. P(TP | confidence).
+        lgd: Loss given default (0..1) — вес severity.
+        ead: Exposure at default (≥0) — напр. охват.
+
+    Returns:
+        Ожидаемые потери (риск-вес).
+    """
+    return pd * lgd * ead
+
+
+def risk_rank(risk_score: float, effort: float) -> float:
+    """Ранжирование: риск-редукция на единицу стоимости (riskScore / effort).
+
+    Args:
+        risk_score: Суммарный риск-вес (``expected_loss``).
+        effort: Стоимость (например, число файлов); ≤ 0 → 0.0.
+
+    Returns:
+        rank в [0, ∞); 0.0 при неположительном effort.
+    """
+    return risk_score / effort if effort > 0 else 0.0
+
+
+def _threshold_metrics(
+    scores: Sequence[float],
+    labels: Sequence[bool],
+    threshold: float,
+) -> dict[str, float]:
+    """TP/FP/FN и precision/recall/F1/FPR для правила «score ≥ threshold».
+
+    Args:
+        scores: Оценки.
+        labels: Истинные метки.
+        threshold: Порог.
+
+    Returns:
+        Словарь метрик порога.
+    """
+    tp = fp = fn = 0
+    for score, label in zip(scores, labels, strict=True):
+        predicted = score >= threshold
+        if predicted and label:
+            tp += 1
+        elif predicted:
+            fp += 1
+        elif label:
+            fn += 1
+    tn = len(scores) - tp - fp - fn
+    precision_value = precision(tp, fp)
+    recall_value = recall(tp, fn)
+    return {
+        "tp": float(tp),
+        "fp": float(fp),
+        "fn": float(fn),
+        "precision": precision_value,
+        "recall": recall_value,
+        "f1": f1_score(precision_value, recall_value),
+        "fpr": fp / (fp + tn) if (fp + tn) else 0.0,
+    }
+
+
+def calibrate_threshold(
+    scores: Sequence[float],
+    labels: Sequence[bool],
+) -> tuple[float, dict[str, float]]:
+    """Подобрать порог классификатора «score ≥ threshold».
+
+    Максимизирует F1 при FPR == 0 (ложные срабатывания дороже пропусков);
+    если порога с FPR == 0 нет — просто максимальный F1 (тай-брейк по recall).
+
+    Args:
+        scores: Оценки.
+        labels: Истинные метки того же размера.
+
+    Returns:
+        Пара (порог, метрики ``tp``, ``fp``, ``fn``, ``precision``, ``recall``,
+        ``f1``, ``fpr``).
+
+    Raises:
+        ValueError: Если длины не совпадают или вход пуст.
+    """
+    if len(scores) != len(labels):
+        raise ValueError("scores и labels разной длины")
+    if not scores:
+        raise ValueError("пустой вход")
+    best_zero_fpr: tuple[float, dict[str, float]] | None = None
+    best_any: tuple[float, dict[str, float]] | None = None
+    for threshold in sorted(set(scores), reverse=True):
+        metrics = _threshold_metrics(scores, labels, threshold)
+        key = (metrics["f1"], metrics["recall"])
+        if best_any is None or key > (best_any[1]["f1"], best_any[1]["recall"]):
+            best_any = (threshold, metrics)
+        if metrics["fpr"] == 0.0 and (
+            best_zero_fpr is None
+            or key > (best_zero_fpr[1]["f1"], best_zero_fpr[1]["recall"])
+        ):
+            best_zero_fpr = (threshold, metrics)
+    if best_zero_fpr is not None:
+        return best_zero_fpr
+    assert best_any is not None
+    return best_any

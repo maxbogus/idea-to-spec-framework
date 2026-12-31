@@ -701,3 +701,18 @@ uv run python scripts/summarize_eval.py docs/evaluation/eval-qwen3-8b.json \
 Обе метрики — в `summarize_eval` (сводка и `--json`), счётчики — в `finding_quality`.
 Golden-набор с метками evidence/hallucinated — `eval/golden/quality.json`,
 тесты — `tests/test_eval_quality.py`.
+
+## Риск-метрики и калибровка порога (ATOM-5.3)
+
+`scripts/idea_to_spec/metrics.py`:
+
+- `auc`, `gini`, `ks` — ранговые метрики: AUC (Манн–Уитни, связи score дают
+  вклад 0.5), Gini = 2·AUC − 1, KS = max |TPR − FPR|;
+- `confidence_score` (confirmed 1.0 / suspected 0.5 / unknown 0.0),
+  `severity_lgd` (blocker 1.0 / major 0.5 / minor 0.25),
+  `expected_loss` = PD × LGD × EAD, `risk_rank` = riskScore / effort;
+- `calibrate_threshold` — порог `score ≥ threshold`: max F1 при FPR == 0,
+  иначе просто max F1.
+
+Golden-набор калибровки — `eval/golden/calibration.json` (confidence → скор,
+метка TP/FP; ожидаемые AUC/Gini/KS/порог), тесты — `tests/test_risk_metrics.py`.
