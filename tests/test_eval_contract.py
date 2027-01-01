@@ -104,9 +104,10 @@ KNOWN_MODEL_FAILURES: set[str] = {
     # но заметки допускают и «нет данных»; модель отвечала верно. must_contain
     # заменён semantic-проверкой `fact_check_rejected_with_reason` (принимает
     # оба статуса отказа, требует reason и confidence) — кейс проходит.
-    # GATE-02 (WC-10, 2027-01-01): модель ставит na на SA-08, хотя пункт не
-    # na_allowed. Правило в промпте есть — провал модели, не ассерта.
-    "GATE-02-sa-gate-failed-return",
+    # GATE-02 снят (WC-14, 2027-01-01): модель ставила `na` на SA-08 (пункт без
+    # `[допустим na]`). Уточнение в промпте gate-reviewer («нужного свойства нет —
+    # это fail, а не na и не pass») — целевой замер сценария GATE 2/2: 3/3,
+    # SA-08 = fail с evidence «в nonfunctional-requirements.md нет WCAG 2.1 AA».
     # ORCH-10 и ORCH-13 сняты 2026-11-27 по замеру, а не «на всякий случай»
     # (P5, F039). Полный прогон 44 кейсов (concurrency 4) дал ORCH 13/13, а
     # целевой прогон этих двух кейсов на concurrency 1 — 2/2 за 53 с. До этого
