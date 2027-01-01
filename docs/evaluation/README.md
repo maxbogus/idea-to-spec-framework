@@ -616,7 +616,7 @@ ORCH-04 пропали `assumptions` и `next`, в ORCH-05 — `artifacts`, `ass
 | `mode_respected` | модель подменила заданный режим своим (у оркестратора) |
 | `questions_three_blocks` | не каждый вопрос оформлен тремя блоками |
 | `chat_keeps_open_questions` | роль в `chat` выдумала ответ заказчика вместо открытого вопроса |
-| `role_schema` | ответ роли не соответствует машинно-читаемой схеме: пропущено обязательное поле, не тот тип, массив объектов вместо массива строк (`prompts/schemas.yaml`, P4) |
+| `role_schema` | ответ роли не соответствует машинно-читаемой схеме: пропущено обязательное поле, не тот тип, массив объектов вместо массива строк (`prompts/schemas.yaml`, P4); вложенный enum вне канонического словаря (`NESTED_ENUMS`: fact-check `status`/`confidence`, critic `status`, `business_requirements[].status`, WC-13) |
 | `fact_check_rejected_with_reason` | отказ fact-check не понижен («подтверждено» без источника), не названы `reason` или `confidence`; допустимые статусы отказа — «требует проверки» и «нет данных» (FC-02, WC-11) |
 
 В контракте кейса проверка задаётся полем `semantic_checks` (список). Поле

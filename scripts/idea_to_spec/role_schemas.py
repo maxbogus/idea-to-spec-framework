@@ -22,7 +22,9 @@ eval-кейсах был ручной копией схемы, и расхожд
 - `validate_role_payload` — структурная проверка ответа модели: обязательные
   поля, типы, однородность массивов (используется проверкой `role_schema`).
 
-Границы: вложенные формы (`outputs.findings[]`, `scope.prioritization`)
+Границы: вложенные enum-словари (`outputs.findings[].status`,
+`findings[].status`, `business_requirements[].status`, WC-13) проверяются
+кодом по `NESTED_ENUMS`; прочие вложенные формы (`scope.prioritization`)
 остаются в примерах промптов и `test_role_formats`; перекрёстные
 идентификаторы — `check_cross_refs.py`.
 """
@@ -49,6 +51,62 @@ CASES_FILE = Path("eval") / "cases" / "roles.jsonl"
 #: Допустимые типы полей и элементов массивов.
 ALLOWED_TYPES: frozenset[str] = frozenset(
     {"string", "number", "boolean", "object", "array"}
+)
+
+
+@dataclass(frozen=True)
+class NestedEnumSpec:
+    """Вложенное enum-поле ответа роли (WC-13).
+
+    Attributes:
+        path: Путь до поля от корня ответа: сегменты через точку, `[]`
+            разворачивает массив (например `outputs.findings[].status`).
+        allowed: Канонический словарь значений.
+    """
+
+    path: str
+    allowed: frozenset[str]
+
+
+#: Вложенные словари значений, которые проверяет код (`role_schema`).
+#:
+#: До WC-13 вложенные enum жили только в JSON-примерах промптов и в
+#: `must_contain`: чужой словарь (`draft` в статусе находки критика, статус
+#: fact-check в `business_requirements[].status`) проходил молча. Значения
+#: сверяются с промптами тестом `tests/test_nested_enums.py`.
+NESTED_ENUMS: Mapping[str, tuple[NestedEnumSpec, ...]] = MappingProxyType(
+    {
+        "fact-check": (
+            NestedEnumSpec(
+                "outputs.findings[].status",
+                frozenset({"подтверждено", "требует проверки", "нет данных"}),
+            ),
+            NestedEnumSpec(
+                "outputs.findings[].confidence",
+                frozenset({"confirmed", "suspected", "unknown"}),
+            ),
+        ),
+        "critic": (
+            NestedEnumSpec(
+                "findings[].status",
+                frozenset(
+                    {
+                        "противоречие",
+                        "пробел",
+                        "слабый AC",
+                        "додумано",
+                        "избыточная грануляция",
+                    }
+                ),
+            ),
+        ),
+        "business-analyst": (
+            NestedEnumSpec(
+                "business_requirements[].status",
+                frozenset({"draft", "approved", "implemented", "verified", "superseded"}),
+            ),
+        ),
+    }
 )
 
 #: Блок формата в промпте роли (`## Формат ответа`) и субагента (`## Формат вывода`).
@@ -284,12 +342,68 @@ def check_prompt_matches_schema(schema: RoleSchema, root: Path = REPO_ROOT) -> l
     return problems
 
 
+def _walk_path(value: Any, parts: list[str]) -> list[Any]:
+    """Найти значения по пути; сегмент с `[]` разворачивает массив.
+
+    Args:
+        value: Текущий узел JSON-ответа.
+        parts: Остаток пути (сегменты через точку).
+
+    Returns:
+        Список найденных значений (пустой, если путь в ответе не встречается).
+    """
+    if not parts:
+        return [value]
+    if not isinstance(value, dict):
+        return []
+    head, *tail = parts
+    if head.endswith("[]"):
+        key = head[:-2]
+        children = value.get(key)
+        if not isinstance(children, list):
+            return []
+        found: list[Any] = []
+        for item in children:
+            found.extend(_walk_path(item, tail))
+        return found
+    if head not in value:
+        return []
+    return _walk_path(value[head], tail)
+
+
+def nested_enum_problems(role: str, payload: dict[str, Any]) -> list[str]:
+    """Проверить вложенные enum-поля ответа роли (WC-13).
+
+    Проверяется только значение, если поле присутствует: отсутствие
+    вложенного поля — забота семантических проверок кейса, а не словаря.
+
+    Args:
+        role: Значение `role` из контракта eval-кейса.
+        payload: Разобранный JSON-ответ.
+
+    Returns:
+        Список проблем (пустой, если все встреченные значения в словаре).
+    """
+    problems: list[str] = []
+    for spec in NESTED_ENUMS.get(role, ()):
+        for value in _walk_path(payload, spec.path.split(".")):
+            if isinstance(value, str) and value in spec.allowed:
+                continue
+            allowed = " | ".join(sorted(spec.allowed))
+            problems.append(f"{role}.{spec.path}: значение {value!r} вне словаря ({allowed})")
+    return problems
+
+
 def validate_role_payload(
     role: str,
     payload: dict[str, Any],
     schemas: Mapping[str, RoleSchema] | None = None,
 ) -> list[str]:
     """Проверить ответ модели по схеме роли.
+
+    Проверяются обязательные поля верхнего уровня, типы, однородность
+    массивов и вложенные enum-поля (`NESTED_ENUMS`, WC-13: значение, если
+    поле присутствует, обязано быть в каноническом словаре роли).
 
     Args:
         role: Значение `role` из контракта кейса.
@@ -316,6 +430,7 @@ def validate_role_payload(
             continue
         if field.items is not None:
             problems.extend(_array_item_problems(f"{role}.{name}", payload[name], field.items))
+    problems.extend(nested_enum_problems(role, payload))
     return problems
 
 

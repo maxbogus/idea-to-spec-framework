@@ -24,10 +24,12 @@
 # объект), правка YAML видна следующей проверке, значение неизменяемо.
 # `load_schemas` — честное чтение с диска без кэша (D023).
 #
-# Границы: вложенные формы (`outputs.findings[]`, `scope.prioritization`)
-# остаются в примерах промптов и `test_role_formats`; перекрёстные
-# идентификаторы (`jobs_to_be_done[].persona` → `personas[].id`) — в
-# `scripts/check_cross_refs.py`. Здесь — верхний уровень ответа.
+# Границы: вложенные enum-словари (`outputs.findings[].status`,
+# `findings[].status`, `business_requirements[].status`) проверяются кодом
+# (`NESTED_ENUMS` в `role_schemas.py`, WC-13); прочие вложенные формы
+# (`scope.prioritization`) остаются в примерах промптов и `test_role_formats`;
+# перекрёстные идентификаторы (`jobs_to_be_done[].persona` → `personas[].id`) —
+# в `scripts/check_cross_refs.py`. Здесь — верхний уровень ответа.
 
 version: 1
 
