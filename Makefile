@@ -416,6 +416,9 @@ eval-compare: ## Сравнить модели на eval-кейсах (make eval
 		$(MAKE) --no-print-directory eval OLLAMA_MODEL=$$m; \
 	done
 
+lang-pivot-spike: ## LANG-0.1: замер пивота входа RU→EN (make lang-pivot-spike STEP=prep|run|score)
+	@$(PYTHON) $(SCRIPTS)/lang_pivot_spike.py $(or $(STEP),prep)
+
 # --- llama.cpp (llama-server) как альтернатива Ollama (ATOM-4) ---
 # llama-server говорит на OpenAI-совместимом /v1/chat/completions, поэтому
 # отдельный транспорт не нужен: eval/прогон идут через `ITSF_BACKEND=openai`.
