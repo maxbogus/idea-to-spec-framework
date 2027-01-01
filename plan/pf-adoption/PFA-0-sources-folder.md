@@ -8,6 +8,7 @@ effort: 13
 unit: hours
 depends_on: []
 tags: [sources, evidence, gate, donor-LOC-PF-01]
+rice: {R: 5, I: 2, C: 0.9, score: 0.7}
 meta:
   donor: LOC-PF-01
   plan: plan/pf-adoption/README.md
