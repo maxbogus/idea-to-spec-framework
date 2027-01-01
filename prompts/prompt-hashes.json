@@ -2,13 +2,13 @@
   "version": 1,
   "prompts": {
     "architect": "63d4913e09661a606695aee22910566ef865e2ec7dfcc1ab33d511c9303ebe45",
-    "business-analyst": "4b43bad987f7b5344e5f296f3f1158e0f793d5db082a07bc7f2e71285e05f1ab",
+    "business-analyst": "3159fe335e413dea9686a9bdcc2d1a1e5306791e2d4fbb12e71a78b31f5e42bb",
     "critic": "6f4ca85145029dd9f4052f063e35b5aab95927a8e3def697d67c004b64135eab",
     "designer": "7ea4baa8c734a587a619e24286988b2dfe8b1329c42c93b5adb3cd9b60f68920",
-    "fact-check": "47edd5565355c93d231734489d70eb7c47134c883f5ec7fd6cdf780b2ad916c5",
+    "fact-check": "ee3fd2ac1bade6627603cd61f9f96dd5986c75f6b40cb7093509a2180c134c67",
     "gate-reviewer": "7a7d805204401cc793893dd9e6ed221a9907c263a8e8a922b7ae60998077e2b1",
     "orchestrator": "b28408cb277ca2981c43bb221dd1f706a4eabb1682285801842ce0ce75ef89df",
-    "product-manager": "33005c4471bbdf606a6e3014803a46c8803e3c53995c1f99f0a623288ec885e3",
+    "product-manager": "9de012dc493751a5e88250bbdcf1fafd774e8f0e0de041c99697a27262cf7ada",
     "project-manager": "2436eb9b8062e8e71aaf13313062cd115e2f3e72c9e3ebf108d86024e8e26b6d",
     "system-analyst": "52636d5d2bb45615e75784122eafaa38dbf69818363fa039c3e4a4a922e31cd7"
   }
