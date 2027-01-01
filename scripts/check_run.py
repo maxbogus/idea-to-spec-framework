@@ -117,6 +117,8 @@ _EVIDENCE_HEADERS = frozenset({"коммит/тест", "тест/коммит",
 EVIDENCE_REQUIRED_STATUSES: frozenset[str] = frozenset({"implemented", "verified"})
 #: Значения ячейки «Коммит / тест», означающие «доказательства нет».
 EMPTY_EVIDENCE: frozenset[str] = frozenset({"", "—", "-", "–", "n/a", "na", "нет", "tbd"})
+#: Заголовки колонки `test_id` в матрице трассировки (QUAL-0.1).
+_TEST_ID_HEADERS = frozenset({"test_id", "test-id", "testid", "тестid", "тестид"})
 #: Заголовки колонки с критерием приёмки в формате BDD.
 _BDD_HEADERS = frozenset(
     {
@@ -613,6 +615,52 @@ def _check_evidence(trac_text: str, problems: list[str]) -> None:
                 problems.append(
                     f"{fr}: статус «{status}» в traceability-matrix.md без ссылки на "
                     "коммит или тест — покрытие не подтверждено"
+                )
+
+
+def _check_test_id(trac_text: str, problems: list[str]) -> None:
+    """Статус `implemented`/`verified` подтверждён `test_id` в матрице (QUAL-0.1).
+
+    Зачем. Матрица трассировки знает ссылку «Коммит / тест», но не знает
+    машинного `test_id`: статус `implemented` держится на слове роли. Колонка
+    `test_id` связывает требование со скелетом теста (`scripts/ac_to_tests.py`);
+    пустой `test_id` при `implemented`/`verified` — проблема.
+
+    Проверка условна по формату: нет колонки `test_id` (старые прогоны) —
+    проверять нечего, прогон принимается. Существование файла теста — отдельный
+    гейт `make check-links REPO=<path>`.
+
+    Args:
+        trac_text: Текст `traceability-matrix.md`.
+        problems: Список накопленных проблем (дополняется на месте).
+    """
+    rows = _rows(trac_text)
+    header = _matrix_header(rows)
+    if header is None:
+        return
+    test_id_at = _column_index(header, _TEST_ID_HEADERS)
+    if test_id_at is None:
+        return
+    status_at = _column_index(header, _STATUS_HEADERS)
+    if status_at is None:
+        # Отсутствие статуса — своя проблема, её сообщает _check_task_traceability.
+        return
+
+    for cells in rows:
+        if not cells or cells is header:
+            continue
+        refs = list(dict.fromkeys(ID_PATTERNS["FR"].findall(" | ".join(cells))))
+        if not refs:
+            continue
+        status = cells[status_at].strip().lower() if status_at < len(cells) else ""
+        if status not in EVIDENCE_REQUIRED_STATUSES:
+            continue
+        test_id = cells[test_id_at].strip() if test_id_at < len(cells) else ""
+        if test_id.lower() in EMPTY_EVIDENCE:
+            for fr in refs:
+                problems.append(
+                    f"{fr}: статус «{status}» в traceability-matrix.md без test_id — "
+                    "тест не указан"
                 )
 
 
@@ -2174,6 +2222,7 @@ def check_run(run_dir: Path) -> list[str]:
     _check_traceability(trac_text, defined, problems)
     _check_task_traceability(trac_text, defined["FR"], problems)
     _check_evidence(trac_text, problems)
+    _check_test_id(trac_text, problems)
     _check_plan(run_dir, trac_text, defined, problems)
     _check_raci(_read(run_dir / "raci-matrix.md"), problems)
     _check_kanban(run_dir, problems)

@@ -59,7 +59,7 @@ PROMPTFOO ?= $(CURDIR)/node_modules/.bin/promptfoo
 # Переопределяемо: `make check PYTHON=python` или `PYTHON="uv run --no-dev python"`.
 PYTHON ?= uv run python
 
-.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-method-roles check-eval-report check-run backfill-gates record-source check-sources check-sources-runs quality-gates review-sources sources-index bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
+.PHONY: help setup check-prereqs scaffold scaffold-full scaffold-all run render render-all check check-refs check-fences check-diagrams check-bpmn check-sync check-skills skills-index check-gates gates-index check-pipeline pipeline-index check-gate check-public check-ledger check-cross-refs check-schemas check-prompt-hash check-artifact-contract check-method-roles check-eval-report check-run ac-to-tests backfill-gates record-source check-sources check-sources-runs quality-gates review-sources sources-index bench-gate bench-gate-live check-runs check-policy check-dor check-dor-runs check-links list-runs analytics cost-per-run pdf clean-png clean-run start eval-setup check-promptfoo eval eval-target eval-compare eval-deepseek eval-mock test-eval e2e e2e-taskhub lint-py taskhub-export metrics-selftest metrics-airflow-up metrics-airflow-trigger metrics-airflow-down metrics-readme check-metrics-readme metrics-log serve-llamacpp eval-llamacpp parity
 
 help: ## Показать список целей
 	@echo "Использование: make <target> [RUN=<id>]"
@@ -198,6 +198,9 @@ check-eval-report: ## Проверить, что отчёт прогона со�
 check-run: ## Проверить согласованность прогона: make check-run RUN=auto-002
 	@$(PYTHON) $(SCRIPTS)/check_run.py "$(OUT_ROOT)/$(RUN)"
 
+ac-to-tests: ## Скелеты pytest из BDD-критериев и test_id в матрице: make ac-to-tests RUN=auto-007
+	@$(PYTHON) $(SCRIPTS)/ac_to_tests.py "$(OUT_ROOT)/$(RUN)"
+
 backfill-gates: ## Бэкфилл §«Гейты» в прогоны OUT_ROOT (E2E-GATES-0.8)
 	@$(PYTHON) $(SCRIPTS)/backfill_gates.py "$(OUT_ROOT)"
 
@@ -287,6 +290,9 @@ list-runs: ## Список прогонов (OUT_ROOT)
 
 analytics: ## Сводка метрик прогона: make analytics RUN=auto-002
 	@$(PYTHON) $(SCRIPTS)/session_analytics.py "$(OUT_ROOT)/$(RUN)"
+
+cost-per-run: ## Стоимость прогона по ролям из трейса: make cost-per-run [RUN_DIR=output/auto-007] [JSON=1]
+	@$(PYTHON) $(SCRIPTS)/cost_per_run.py "$(EVAL_TRACE)" $(if $(RUN_DIR),--run-dir "$(RUN_DIR)",) $(if $(JSON),--json,)
 
 pdf: ## Собрать .md и .png прогона в один PDF: make pdf RUN=auto-006 [OUT=path.pdf]
 	@$(PYTHON) $(SCRIPTS)/export_pdf.py "$(OUT_ROOT)/$(RUN)" $(if $(OUT),--out "$(OUT)",)

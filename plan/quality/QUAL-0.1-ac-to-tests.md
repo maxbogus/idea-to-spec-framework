@@ -2,7 +2,7 @@
 id: QUAL-0.1
 title: "QUAL-0.1. Мост AC → тесты: скелет pytest и `test_id` в матрице"
 type: subtask
-status: ready
+status: review
 priority: P2
 effort: 4
 unit: hours

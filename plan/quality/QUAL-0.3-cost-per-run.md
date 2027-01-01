@@ -2,7 +2,7 @@
 id: QUAL-0.3
 title: "QUAL-0.3. Стоимость прогона: токены, время, цена по ролям"
 type: subtask
-status: ready
+status: review
 priority: P3
 effort: 3
 unit: hours

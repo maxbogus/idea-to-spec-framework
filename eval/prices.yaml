@@ -1,0 +1,48 @@
+# Тарифы для расчёта стоимости прогона (QUAL-0.3, `scripts/cost_per_run.py`).
+#
+# Ключ — значение поля `model` в трейсе (тег модели, например `qwen3:8b`).
+# Нет записи — тарифа нет: в отчёте «нет данных», а не ноль. Выдуманная цена
+# хуже отсутствующей: она выглядит как измерение.
+#
+# Локальные модели (Ollama) считаются по нулевому тарифу с явной пометкой
+# «локально».
+"qwen3:8b":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"qwen3:8b-16k":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"qwen3:4b-16k":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"qwen2.5:7b":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"qwen2.5:7b-instruct-q4_K_M":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"qwen3-4b-local:latest":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"command-r7b-local:latest":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"gemma3-4b-local:latest":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"mistral-nemo:12b":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
+"qwen2.5:3b":
+  price_per_1k_in: 0
+  price_per_1k_out: 0
+  local: true
