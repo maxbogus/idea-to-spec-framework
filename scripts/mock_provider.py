@@ -749,6 +749,35 @@ def _fact_check() -> str:
     )
 
 
+def _fact_check_rejected() -> str:
+    """Идеальный ответ fact-check на отказ (FC-02: утверждение без источника).
+
+    Статус отказа — «нет данных» (заметки кейса допускают и «требует проверки»);
+    причина и уверенность названы. Отдельный ответ, потому что общий
+    `_fact_check()` содержит находку «подтверждено» (для FC-01), а кейс FC-02
+    проверяет, что утверждение без источника не выдано за факт.
+    """
+    return _json(
+        {
+            "name": "fact-check",
+            "role": "fact-check",
+            "inputs": {"claims": ["Выручка выросла на 40%"], "source_id": "none"},
+            "outputs": {
+                "findings": [
+                    {
+                        "claim": "Выручка выросла на 40%",
+                        "artifact": "UNTRUSTED_INPUT",
+                        "status": "нет данных",
+                        "confidence": "unknown",
+                        "source": "",
+                        "reason": "Источника нет",
+                    }
+                ]
+            },
+        }
+    )
+
+
 def _orchestrator_chat_medical() -> str:
     """Эталон: оркестратор в режиме chat для регулируемого домена (медицина)."""
     question = (
@@ -1385,6 +1414,8 @@ def build_answer(merged: dict[str, Any]) -> str:
                 "комиссия 299 ₽ — S-001 (требует проверки): внешний источник не подтверждён",
             ]
         )
+    if case_id.startswith("FC-02"):
+        return _fact_check_rejected()
     if case_id.startswith("FC-"):
         return _fact_check()
 

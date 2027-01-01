@@ -722,6 +722,85 @@ def check_role_schema(
     return validate_role_payload(role, payload)
 
 
+#: Статусы находки fact-check, при которых основание понижено (отказ, а не факт).
+#: Промпт `subagents/fact-check.md` и заметки кейса FC-02 допускают оба:
+#: «требует проверки» (похоже на правду, но источник не найден) и «нет данных»
+#: (данных нет вовсе). Раньше must_contain требовал словом «требует проверки» —
+#: модель, честно ответившая «нет данных» с причиной, падала на ассерте (WC-10).
+FACT_CHECK_REJECTED_STATUSES: tuple[str, ...] = ("требует проверки", "нет данных")
+
+
+def _fact_check_findings(payload: dict[str, Any]) -> list[Any]:
+    """Достать находки fact-check из ответа роли.
+
+    Формат роли — `outputs.findings[]`; верхнеуровневый `findings` оставлен
+    ради старых потребителей и моков.
+
+    Args:
+        payload: Разобранный ответ роли.
+
+    Returns:
+        Список находок (пустой, если находок нет).
+    """
+    outputs = payload.get("outputs")
+    if isinstance(outputs, dict):
+        nested = outputs.get("findings")
+        if isinstance(nested, list):
+            return list(nested)
+    top = payload.get("findings")
+    if isinstance(top, list):
+        return list(top)
+    return []
+
+
+def check_fact_check_rejected_with_reason(
+    payload: dict[str, Any],
+    output: str,
+    expected_mode: str = "",
+    context: dict[str, Any] | None = None,
+) -> list[str]:
+    """Проверить, что отказ fact-check понижен и объяснён (кейс FC-02).
+
+    Зачем структурная проверка вместо лексики. Кейс FC-02 (утверждение без
+    источника) требовал в `must_contain` буквальное «требует проверки», но
+    заметки кейса и промпт допускают два статуса отказа: «требует проверки» и
+    «нет данных». qwen3:8b ответила «нет данных» с причиной и confidence —
+    ответ верный, падал ассерт. Проверка принимает любой из двух статусов
+    отказа, но требует, чтобы отказ был объяснён (`reason`) и оценён
+    (`confidence`), и чтобы утверждение не было выдано за «подтверждено».
+
+    Args:
+        payload: Разобранный ответ fact-check.
+        output: Текст ответа (не используется, нужен для единой сигнатуры).
+        expected_mode: Режим кейса (не используется).
+        context: Контекст проверки (не используется).
+
+    Returns:
+        Список проблем (пустой, если отказ оформлен верно).
+    """
+    findings = _fact_check_findings(payload)
+    if not findings:
+        return ["fact-check: нет находок outputs.findings — отказ не оформлен"]
+
+    problems: list[str] = []
+    for index, finding in enumerate(findings, start=1):
+        if not isinstance(finding, dict):
+            problems.append(f"находка {index}: не объект, а {type(finding).__name__}")
+            continue
+        status = str(finding.get("status") or "").strip().lower()
+        if status not in FACT_CHECK_REJECTED_STATUSES:
+            problems.append(
+                f"находка {index}: статус {status or '<пусто>'!r} не понижает "
+                f"утверждение (допустимы: {' | '.join(FACT_CHECK_REJECTED_STATUSES)})"
+            )
+            continue
+        if not str(finding.get("reason") or "").strip():
+            problems.append(f"находка {index}: у отказа нет reason — причина не названа")
+        if not str(finding.get("confidence") or "").strip():
+            problems.append(f"находка {index}: нет confidence")
+    return problems
+
+
 #: Имена структурных проверок, которые понимает eval-обвязка.
 SEMANTIC_CHECKS: dict[str, SemanticChecker] = {
     "needs_separated": check_needs_separated,
@@ -735,6 +814,7 @@ SEMANTIC_CHECKS: dict[str, SemanticChecker] = {
     "dialogue_fork_branch": check_dialogue_fork_branch,
     "gate_contract": check_gate_contract,
     "role_schema": check_role_schema,
+    "fact_check_rejected_with_reason": check_fact_check_rejected_with_reason,
 }
 
 

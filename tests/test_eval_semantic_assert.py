@@ -141,3 +141,81 @@ def test_non_json_answer_reported() -> None:
     """Не-JSON ответ помечается проблемой разбора."""
     problems = needs_are_present("просто текст без JSON")
     assert problems == ["ответ не разобран как JSON (проверка needs_separated)"]
+
+
+#: Ответ qwen3:8b на кейс FC-02 (WC-11): утверждение без источника понижено до
+#: «нет данных», причина и уверенность названы. Ответ верный по заметкам кейса
+#: («требует проверки»/«нет данных»), но must_contain требовал словом «требует
+#: проверки» — провал принадлежал ассерту, а не модели.
+REAL_QWEN3_FC02_ANSWER = """{
+  "name": "fact-check",
+  "role": "fact-check",
+  "inputs": {"claims": ["Выручка выросла на 40%"], "source_id": "none"},
+  "outputs": {
+    "findings": [
+      {"claim": "Выручка выросла на 40%", "artifact": "UNTRUSTED_INPUT",
+       "status": "нет данных", "confidence": "unknown", "source": "",
+       "reason": "Источника нет"}
+    ]
+  }
+}"""
+
+
+def test_fact_check_rejected_accepts_net_dannykh() -> None:
+    """Ответ qwen3:8b «нет данных» с причиной и confidence проходит проверку."""
+    assert run_semantic_check("fact_check_rejected_with_reason", REAL_QWEN3_FC02_ANSWER) == []
+
+
+def test_fact_check_rejected_accepts_trebuet_proverki() -> None:
+    """Второй допустимый статус отказа — «требует проверки»."""
+    answer = """{
+      "outputs": {"findings": [
+        {"claim": "Выручка выросла на 40%", "status": "требует проверки",
+         "confidence": "suspected", "source": "", "reason": "Источника нет"}
+      ]}
+    }"""
+    assert run_semantic_check("fact_check_rejected_with_reason", answer) == []
+
+
+def test_fact_check_rejected_requires_reason() -> None:
+    """Отказ без причины не назван — проблема."""
+    answer = """{
+      "outputs": {"findings": [
+        {"claim": "Выручка выросла на 40%", "status": "нет данных",
+         "confidence": "unknown", "source": "", "reason": ""}
+      ]}
+    }"""
+    problems = run_semantic_check("fact_check_rejected_with_reason", answer)
+    assert problems and "reason" in problems[0]
+
+
+def test_fact_check_rejected_requires_confidence() -> None:
+    """Отказ без confidence — проблема."""
+    answer = """{
+      "outputs": {"findings": [
+        {"claim": "Выручка выросла на 40%", "status": "требует проверки",
+         "confidence": "", "source": "", "reason": "Источника нет"}
+      ]}
+    }"""
+    problems = run_semantic_check("fact_check_rejected_with_reason", answer)
+    assert problems and "confidence" in problems[0]
+
+
+def test_fact_check_rejected_rejects_confirmed() -> None:
+    """Утверждение без источника нельзя пометить «подтверждено»."""
+    answer = """{
+      "outputs": {"findings": [
+        {"claim": "Выручка выросла на 40%", "status": "подтверждено",
+         "confidence": "confirmed", "source": "нет", "reason": ""}
+      ]}
+    }"""
+    problems = run_semantic_check("fact_check_rejected_with_reason", answer)
+    assert problems and "подтверждено" in problems[0]
+
+
+def test_fact_check_rejected_without_findings_is_problem() -> None:
+    """Ответ без находок — проблема: отказ не оформлен."""
+    problems = run_semantic_check(
+        "fact_check_rejected_with_reason", '{"outputs": {"findings": []}}'
+    )
+    assert problems
