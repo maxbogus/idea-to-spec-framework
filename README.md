@@ -241,14 +241,14 @@ does not fail without the package); `make metrics-airflow-up` /
 
 | Metric | Value |
 |---|---|
-| Cases | 44 |
-| Passed / failed | 42 / 2 |
-| Hit rate (pass_rate) | 95.5% |
+| Cases | 45 |
+| Passed / failed | 43 / 2 |
+| Hit rate (pass_rate) | 95.6% |
 | Contract precision | 100.0% |
-| Recall | 98.3% |
-| F1 | 99.1% |
-| PR-AUC (proxy) | 0.5189 |
-| Fact discipline | 7/8 (87.5%) |
+| Recall | 99.2% |
+| F1 | 99.6% |
+| PR-AUC (proxy) | 0.5194 |
+| Fact discipline | 8/9 (88.9%) |
 | Role-boundary violations | 0 |
 | Mode violations | 0 |
 <!-- METRICS:END -->
